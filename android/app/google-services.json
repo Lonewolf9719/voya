@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "581482862117",
+    "project_id": "lonewolf-busbud",
+    "storage_bucket": "lonewolf-busbud.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:581482862117:android:deacb6214d9276e74691cc",
+        "android_client_info": {
+          "package_name": "com.lonewolf.busbud"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB6nVAkrVsHb3ZQR0TDn0qMDlkj-V9kmSs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
