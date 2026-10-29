@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
@@ -54,7 +53,6 @@ class _OperatorDashboardState extends ConsumerState<OperatorDashboard>
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(profileNotifierProvider).valueOrNull;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Operator Dashboard'),
@@ -68,14 +66,16 @@ class _OperatorDashboardState extends ConsumerState<OperatorDashboard>
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabCtrl,
-        children: [
-          _OverviewTab(),
-          _SchedulesTab(),
-          _OperatorBookingsTab(),
-        ],
-      ),
+      body: profile?.operatorId == null
+          ? const Center(child: Text('No operator linked to your account.'))
+          : TabBarView(
+              controller: _tabCtrl,
+              children: [
+                _OverviewTab(),
+                _SchedulesTab(),
+                _OperatorBookingsTab(),
+              ],
+            ),
     );
   }
 }
@@ -95,7 +95,7 @@ class _OverviewTab extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Today\'s Overview',
+            const Text('Overview',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 12),
             GridView.count(
@@ -108,25 +108,25 @@ class _OverviewTab extends ConsumerWidget {
               children: [
                 _StatCard(
                   label: 'Total Bookings',
-                  value: '${stats['total_bookings'] ?? 0}',
+                  value: '${stats['totalBookings'] ?? 0}',
                   icon: Icons.confirmation_number_rounded,
                   color: VoyaTheme.primary,
                 ),
                 _StatCard(
                   label: 'Revenue',
-                  value: 'K${stats['revenue'] ?? 0}',
+                  value: 'K${((stats['totalRevenue'] as num?)?.toStringAsFixed(0)) ?? '0'}',
                   icon: Icons.payments_rounded,
                   color: VoyaTheme.success,
                 ),
                 _StatCard(
                   label: 'Confirmed',
-                  value: '${stats['confirmed_bookings'] ?? 0}',
+                  value: '${stats['confirmedBookings'] ?? 0}',
                   icon: Icons.check_circle_rounded,
                   color: const Color(0xFF0891B2),
                 ),
                 _StatCard(
                   label: 'Active Routes',
-                  value: '${stats['active_routes'] ?? 0}',
+                  value: '${stats['activeRoutes'] ?? 0}',
                   icon: Icons.route_rounded,
                   color: VoyaTheme.accent,
                 ),
@@ -199,7 +199,21 @@ class _SchedulesTab extends ConsumerWidget {
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (schedules) => schedules.isEmpty
             ? const Center(
-                child: Text('No schedules yet. Add your first route.'))
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.route_rounded,
+                        size: 48, color: VoyaTheme.textSecondary),
+                    SizedBox(height: 12),
+                    Text('No routes yet',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w600)),
+                    SizedBox(height: 4),
+                    Text('Tap + to add your first route.',
+                        style: TextStyle(color: VoyaTheme.textSecondary)),
+                  ],
+                ),
+              )
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
                 itemCount: schedules.length,
@@ -246,7 +260,7 @@ class _ScheduleCard extends StatelessWidget {
                 ),
                 Switch(
                   value: schedule.isActive,
-                  activeColor: VoyaTheme.primary,
+                  activeThumbColor: VoyaTheme.primary,
                   onChanged: (v) async {
                     await OperatorService().toggleScheduleActive(schedule.id, v);
                     ref.invalidate(operatorSchedulesProvider);
@@ -319,16 +333,17 @@ class _AddScheduleSheetState extends ConsumerState<_AddScheduleSheet> {
 
     setState(() => _saving = true);
     try {
-      await OperatorService().createSchedule(
-        operatorId: profile!.operatorId!,
-        origin: _origin!,
-        destination: _destination!,
-        departureTime: _depTimeCtrl.text,
-        arrivalTime: _arrTimeCtrl.text,
-        price: double.parse(_priceCtrl.text),
-        totalSeats: int.parse(_seatsCtrl.text),
-        busClass: _busClass,
-      );
+      await OperatorService().createSchedule({
+        'operator_id': profile!.operatorId!,
+        'origin': _origin!,
+        'destination': _destination!,
+        'departure_time': _depTimeCtrl.text,
+        'arrival_time': _arrTimeCtrl.text,
+        'price': double.parse(_priceCtrl.text),
+        'total_seats': int.parse(_seatsCtrl.text),
+        'bus_class': _busClass,
+        'is_active': true,
+      });
       ref.invalidate(operatorSchedulesProvider);
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -448,7 +463,9 @@ class _OperatorBookingsTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final filter = ref.watch(operatorBookingFilterProvider);
-    final bookingsAsync = ref.watch(operatorBookingsProvider);
+    final profile = ref.watch(profileNotifierProvider).valueOrNull;
+    final operatorId = profile?.operatorId ?? '';
+    final bookingsAsync = ref.watch(operatorBookingsProvider(operatorId));
 
     return Column(
       children: [
@@ -462,11 +479,11 @@ class _OperatorBookingsTab extends ConsumerWidget {
                   items: const [
                     DropdownMenuItem(value: null, child: Text('All Status')),
                     DropdownMenuItem(
-                        value: 'confirmed', child: Text('Confirmed')),
+                        value: 'Confirmed', child: Text('Confirmed')),
                     DropdownMenuItem(
-                        value: 'cancelled', child: Text('Cancelled')),
+                        value: 'Cancelled', child: Text('Cancelled')),
                     DropdownMenuItem(
-                        value: 'checked_in', child: Text('Checked In')),
+                        value: 'Checked-in', child: Text('Checked In')),
                   ],
                   onChanged: (v) =>
                       ref.read(operatorBookingFilterProvider.notifier).state = v,
@@ -486,7 +503,19 @@ class _OperatorBookingsTab extends ConsumerWidget {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => Center(child: Text('Error: $e')),
             data: (bookings) => bookings.isEmpty
-                ? const Center(child: Text('No bookings found'))
+                ? const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.inbox_rounded,
+                            size: 48, color: VoyaTheme.textSecondary),
+                        SizedBox(height: 12),
+                        Text('No bookings yet',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  )
                 : ListView.separated(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     itemCount: bookings.length,
@@ -507,7 +536,8 @@ class _OperatorBookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date = DateFormat('d MMM yyyy').format(booking.travelDate);
+    final date = DateFormat('d MMM yyyy')
+        .format(booking.travelDate ?? DateTime.now());
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -523,7 +553,7 @@ class _OperatorBookingCard extends StatelessWidget {
                           fontSize: 13,
                           letterSpacing: 1)),
                   Text(
-                    '${booking.origin} → ${booking.destination} · $date',
+                    '${booking.origin ?? '-'} → ${booking.destination ?? '-'} · $date',
                     style: const TextStyle(
                         fontSize: 12, color: VoyaTheme.textSecondary),
                   ),
@@ -549,19 +579,30 @@ class _StatusDot extends StatelessWidget {
 
   Color get _color {
     switch (status) {
-      case 'confirmed': return VoyaTheme.success;
-      case 'cancelled': return VoyaTheme.error;
-      case 'checked_in': return VoyaTheme.primary;
-      default: return VoyaTheme.warning;
+      case 'Confirmed':    return VoyaTheme.success;
+      case 'Cancelled':    return VoyaTheme.error;
+      case 'Checked-in':  return VoyaTheme.primary;
+      case 'Completed':   return const Color(0xFF0891B2);
+      default:             return VoyaTheme.warning;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 10,
-      height: 10,
-      decoration: BoxDecoration(color: _color, shape: BoxShape.circle),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: _color, shape: BoxShape.circle),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          status,
+          style: TextStyle(fontSize: 9, color: _color, fontWeight: FontWeight.w600),
+        ),
+      ],
     );
   }
 }

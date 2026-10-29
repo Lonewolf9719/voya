@@ -28,7 +28,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _startEditing(profile) {
-    _nameCtrl.text = profile.fullName;
+    _nameCtrl.text = profile.fullName ?? '';
     _phoneCtrl.text = profile.phone ?? '';
     setState(() => _editing = true);
   }
@@ -116,6 +116,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             );
           }
 
+          final isOperator = profile.isOperator || profile.operatorId != null;
+
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -127,7 +129,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     children: [
                       CircleAvatar(
                         radius: 48,
-                        backgroundColor: VoyaTheme.primary.withOpacity(0.1),
+                        backgroundColor: VoyaTheme.primary.withValues(alpha: 0.1),
                         child: Text(
                           profile.displayName.isNotEmpty
                               ? profile.displayName[0].toUpperCase()
@@ -223,6 +225,48 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
+
+                  // ── Operator section ────────────────────────────────────
+                  Card(
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: VoyaTheme.primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(Icons.directions_bus_rounded,
+                                color: VoyaTheme.primary, size: 20),
+                          ),
+                          title: Text(
+                            isOperator ? 'Operator Dashboard' : 'Become an Operator',
+                            style: const TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                          subtitle: Text(
+                            isOperator
+                                ? 'Manage routes, schedules & bookings'
+                                : 'Register your bus company on Voya',
+                            style: const TextStyle(
+                                fontSize: 12, color: VoyaTheme.textSecondary),
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            if (isOperator) {
+                              context.push('/operator');
+                            } else {
+                              context.push('/operator/onboarding');
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // ── App settings ────────────────────────────────────────
                   Card(
                     child: Column(
                       children: [
@@ -293,9 +337,9 @@ class _RoleBadge extends StatelessWidget {
 
   Color get _color {
     switch (role) {
-      case 'admin': return const Color(0xFF7C3AED);
+      case 'admin':    return const Color(0xFF7C3AED);
       case 'operator': return VoyaTheme.primary;
-      default: return VoyaTheme.textSecondary;
+      default:         return VoyaTheme.textSecondary;
     }
   }
 
@@ -304,7 +348,7 @@ class _RoleBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: _color.withOpacity(0.1),
+        color: _color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(

@@ -12,6 +12,7 @@ import '../screens/booking/confirmation_screen.dart';
 import '../screens/booking/payment_pending_screen.dart';
 import '../screens/tickets/ticket_screen.dart';
 import '../screens/operator/operator_dashboard.dart';
+import '../screens/operator/operator_onboarding_screen.dart';
 import '../screens/admin/admin_screen.dart';
 
 final GlobalKey<NavigatorState> _rootKey = GlobalKey<NavigatorState>();
@@ -80,10 +81,16 @@ GoRouter buildRouter() {
         path: '/ticket/:id',
         builder: (c, s) => TicketScreen(bookingId: s.pathParameters['id']!),
       ),
-      // Operator dashboard
+      // Operator
       GoRoute(
         path: '/operator',
         builder: (c, s) => const OperatorDashboard(),
+        routes: [
+          GoRoute(
+            path: 'onboarding',
+            builder: (c, s) => const OperatorOnboardingScreen(),
+          ),
+        ],
       ),
       // Admin
       GoRoute(
