@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme.dart';
 import '../../models/booking.dart';
 import '../../providers/booking_provider.dart';
+import '../../widgets/offline_banner.dart';
 
 class MyBookingsScreen extends ConsumerStatefulWidget {
   const MyBookingsScreen({super.key});
@@ -45,28 +46,60 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen>
           ],
         ),
       ),
-      body: bookingsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
-        data: (bookings) {
-          final now = DateTime.now();
-          final upcoming = bookings.where((b) =>
-              b.status == 'confirmed' &&
-              b.travelDate.isAfter(now.subtract(const Duration(hours: 3)))).toList();
-          final past = bookings.where((b) =>
-              b.status == 'confirmed' &&
-              b.travelDate.isBefore(now.subtract(const Duration(hours: 3)))).toList();
-          final cancelled = bookings.where((b) => b.status == 'cancelled').toList();
+      body: Column(
+        children: [
+          const OfflineBanner(),
+          Expanded(
+            child: bookingsAsync.when(
+              loading: () =>
+                  const Center(child: CircularProgressIndicator()),
+              error: (e, _) => Center(child: Text('Error: $e')),
+              data: (bookings) {
+                final now = DateTime.now();
+                final upcoming = bookings
+                    .where((b) =>
+                        (b.status == 'Confirmed' || b.status == 'Checked-in') &&
+                        (b.travelDate
+                                ?.isAfter(
+                                    now.subtract(const Duration(hours: 3))) ??
+                            false))
+                    .toList();
+                final past = bookings
+                    .where((b) =>
+                        (b.status == 'Confirmed' || b.status == 'Checked-in') &&
+                        (b.travelDate
+                                ?.isBefore(
+                                    now.subtract(const Duration(hours: 3))) ??
+                            false))
+                    .toList();
+                final cancelled = bookings
+                    .where((b) => b.status == 'Cancelled')
+                    .toList();
 
-          return TabBarView(
-            controller: _tabCtrl,
-            children: [
-              _BookingList(bookings: upcoming, emptyMessage: 'No upcoming trips'),
-              _BookingList(bookings: past, emptyMessage: 'No past trips'),
-              _BookingList(bookings: cancelled, emptyMessage: 'No cancelled bookings'),
-            ],
-          );
-        },
+                return TabBarView(
+                  controller: _tabCtrl,
+                  children: [
+                    _BookingList(
+                        bookings: upcoming,
+                        emptyMessage: 'No upcoming trips',
+                        onRefresh: () =>
+                            ref.read(myBookingsProvider.notifier).refresh()),
+                    _BookingList(
+                        bookings: past,
+                        emptyMessage: 'No past trips',
+                        onRefresh: () =>
+                            ref.read(myBookingsProvider.notifier).refresh()),
+                    _BookingList(
+                        bookings: cancelled,
+                        emptyMessage: 'No cancelled bookings',
+                        onRefresh: () =>
+                            ref.read(myBookingsProvider.notifier).refresh()),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -75,26 +108,41 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen>
 class _BookingList extends StatelessWidget {
   final List<Booking> bookings;
   final String emptyMessage;
-  const _BookingList({required this.bookings, required this.emptyMessage});
+  final Future<void> Function() onRefresh;
+
+  const _BookingList({
+    required this.bookings,
+    required this.emptyMessage,
+    required this.onRefresh,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (bookings.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        child: ListView(
           children: [
-            const Icon(Icons.confirmation_num_outlined,
-                size: 72, color: VoyaTheme.divider),
-            const SizedBox(height: 16),
-            Text(emptyMessage,
-                style: const TextStyle(fontSize: 16, color: VoyaTheme.textSecondary)),
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.5,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.confirmation_num_outlined,
+                      size: 72, color: VoyaTheme.divider),
+                  const SizedBox(height: 16),
+                  Text(emptyMessage,
+                      style: const TextStyle(
+                          fontSize: 16, color: VoyaTheme.textSecondary)),
+                ],
+              ),
+            ),
           ],
         ),
       );
     }
     return RefreshIndicator(
-      onRefresh: () async {},
+      onRefresh: onRefresh,
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: bookings.length,
@@ -111,8 +159,9 @@ class _BookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date = DateFormat('EEE, d MMM yyyy').format(booking.travelDate);
-    final isCancelled = booking.status == 'cancelled';
+    final date = DateFormat('EEE, d MMM yyyy')
+        .format(booking.travelDate ?? DateTime.now());
+    final isCancelled = booking.status == 'Cancelled';
 
     return Card(
       child: InkWell(
@@ -127,7 +176,7 @@ class _BookingCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${booking.origin} → ${booking.destination}',
+                      '${booking.origin ?? '-'} → ${booking.destination ?? '-'}',
                       style: const TextStyle(
                           fontSize: 15, fontWeight: FontWeight.w600),
                     ),
@@ -148,7 +197,7 @@ class _BookingCard extends StatelessWidget {
                   const Icon(Icons.schedule_rounded,
                       size: 14, color: VoyaTheme.textSecondary),
                   const SizedBox(width: 6),
-                  Text(booking.departureTime,
+                  Text(booking.departureTime ?? '-',
                       style: const TextStyle(
                           fontSize: 12, color: VoyaTheme.textSecondary)),
                 ],
@@ -173,16 +222,16 @@ class _BookingCard extends StatelessWidget {
                       color: isCancelled
                           ? VoyaTheme.textSecondary
                           : VoyaTheme.primary,
-                      decoration: isCancelled
-                          ? TextDecoration.lineThrough
-                          : null,
+                      decoration:
+                          isCancelled ? TextDecoration.lineThrough : null,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: VoyaTheme.surface,
                   borderRadius: BorderRadius.circular(8),
@@ -218,19 +267,27 @@ class _StatusChip extends StatelessWidget {
 
   Color get _color {
     switch (status) {
-      case 'confirmed': return VoyaTheme.success;
-      case 'cancelled': return VoyaTheme.error;
-      case 'checked_in': return VoyaTheme.primary;
-      default: return VoyaTheme.warning;
+      case 'Confirmed':
+        return VoyaTheme.success;
+      case 'Cancelled':
+        return VoyaTheme.error;
+      case 'Checked-in':
+        return VoyaTheme.primary;
+      default:
+        return VoyaTheme.warning;
     }
   }
 
   String get _label {
     switch (status) {
-      case 'confirmed': return 'Confirmed';
-      case 'cancelled': return 'Cancelled';
-      case 'checked_in': return 'Checked In';
-      default: return status;
+      case 'Confirmed':
+        return 'Confirmed';
+      case 'Cancelled':
+        return 'Cancelled';
+      case 'Checked-in':
+        return 'Checked In';
+      default:
+        return status;
     }
   }
 
@@ -239,7 +296,7 @@ class _StatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: _color.withOpacity(0.1),
+        color: _color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(_label,

@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../models/departure.dart';
 import '../../providers/booking_provider.dart';
 import '../../providers/search_provider.dart';
+import '../../widgets/offline_banner.dart';
 
 class ResultsScreen extends ConsumerWidget {
   const ResultsScreen({super.key});
@@ -36,23 +37,30 @@ class ResultsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: resultsAsync.when(
-        loading: () => const _ResultsShimmer(),
-        error: (e, _) => _ErrorView(message: e.toString()),
-        data: (results) {
-          if (results.isEmpty) {
-            return const _EmptyResults();
-          }
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: results.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
-            itemBuilder: (ctx, i) => _BusCard(
-              departure: results[i],
-              passengers: query?.passengers ?? 1,
+      body: Column(
+        children: [
+          const OfflineBanner(),
+          Expanded(
+            child: resultsAsync.when(
+              loading: () => const _ResultsShimmer(),
+              error: (e, _) => _ErrorView(message: e.toString()),
+              data: (results) {
+                if (results.isEmpty) {
+                  return const _EmptyResults();
+                }
+                return ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: results.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (ctx, i) => _BusCard(
+                    departure: results[i],
+                    passengers: query?.passengers ?? 1,
+                  ),
+                );
+              },
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
@@ -90,7 +98,7 @@ class _BusCard extends ConsumerWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: VoyaTheme.primary.withOpacity(0.1),
+                      color: VoyaTheme.primary.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(Icons.directions_bus_rounded,
@@ -260,9 +268,9 @@ class _ClassBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: _color.withOpacity(0.1),
+        color: _color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: _color.withOpacity(0.3)),
+        border: Border.all(color: _color.withValues(alpha: 0.3)),
       ),
       child: Text(busClass,
           style: TextStyle(fontSize: 11, color: _color, fontWeight: FontWeight.w600)),
@@ -275,16 +283,16 @@ class _EmptyResults extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return const Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.directions_bus_outlined,
+          Icon(Icons.directions_bus_outlined,
               size: 80, color: VoyaTheme.divider),
-          const SizedBox(height: 16),
-          const Text('No buses found',
+          SizedBox(height: 16),
+          Text('No buses found',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Text('Try a different date or route',
               style: TextStyle(color: VoyaTheme.textSecondary)),
         ],

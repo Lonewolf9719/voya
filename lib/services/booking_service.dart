@@ -1,15 +1,17 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/booking.dart';
+import 'cache_service.dart';
 
 class BookingService {
   final _sb = Supabase.instance.client;
+  final _cache = CacheService.instance;
 
   Future<Booking> createBooking({
     required String scheduleId,
     required DateTime travelDate,
     required List<Passenger> passengers,
     required String paymentProvider,
-    required String paymentPhone,
+    String paymentPhone = '',
   }) async {
     final reference = _generateReference();
     final dateStr = travelDate.toIso8601String().split('T').first;
@@ -23,41 +25,64 @@ class BookingService {
       '_payment_provider': paymentProvider,
     });
 
-    // Result may be the booking row directly
+    // Result may be the booking row directly or wrapped in a list
     final map = result is Map<String, dynamic>
         ? result
         : (result as List<dynamic>).first as Map<String, dynamic>;
 
-    return Booking.fromMap(map);
+    final booking = Booking.fromMap(map);
+    // Cache immediately so the ticket is viewable offline right away
+    await _cache.cacheBooking(booking);
+    return booking;
   }
 
   Future<List<Booking>> getMyBookings() async {
     final uid = _sb.auth.currentUser?.id;
     if (uid == null) return [];
 
-    final rows = await _sb
-        .from('bookings')
-        .select('*, bus_schedules(origin, destination, departure_time, arrival_time), operators(name)')
-        .eq('user_id', uid)
-        .order('booked_at', ascending: false) as List<dynamic>;
+    try {
+      final rows = await _sb
+          .from('bookings')
+          .select(
+              '*, bus_schedules(origin, destination, departure_time, arrival_time), operators(name)')
+          .eq('user_id', uid)
+          .order('booked_at', ascending: false) as List<dynamic>;
 
-    return rows.map((r) => Booking.fromMap(r as Map<String, dynamic>)).toList();
+      final bookings =
+          rows.map((r) => Booking.fromMap(r as Map<String, dynamic>)).toList();
+
+      // Update local cache with fresh data
+      await _cache.cacheBookings(bookings);
+      return bookings;
+    } catch (_) {
+      // Offline or error — serve from local cache
+      return _cache.getCachedBookings(uid);
+    }
   }
 
   Future<Booking?> getBookingById(String id) async {
-    final data = await _sb
-        .from('bookings')
-        .select('*, bus_schedules(origin, destination, departure_time, arrival_time), operators(name)')
-        .eq('id', id)
-        .maybeSingle();
-    if (data == null) return null;
-    return Booking.fromMap(data);
+    try {
+      final data = await _sb
+          .from('bookings')
+          .select(
+              '*, bus_schedules(origin, destination, departure_time, arrival_time), operators(name)')
+          .eq('id', id)
+          .maybeSingle();
+      if (data == null) return null;
+      final booking = Booking.fromMap(data);
+      await _cache.cacheBooking(booking);
+      return booking;
+    } catch (_) {
+      // Offline — serve cached ticket (critical for QR scanning)
+      return _cache.getCachedBooking(id);
+    }
   }
 
   Future<Booking?> getBookingByReference(String ref) async {
     final data = await _sb
         .from('bookings')
-        .select('*, bus_schedules(origin, destination, departure_time, arrival_time), operators(name)')
+        .select(
+            '*, bus_schedules(origin, destination, departure_time, arrival_time), operators(name)')
         .eq('reference', ref)
         .maybeSingle();
     if (data == null) return null;
@@ -71,7 +96,32 @@ class BookingService {
     final map = result is Map<String, dynamic>
         ? result
         : (result as List<dynamic>).first as Map<String, dynamic>;
-    return Booking.fromMap(map);
+    final booking = Booking.fromMap(map);
+    await _cache.cacheBooking(booking);
+    return booking;
+  }
+
+  // Returns integer seat numbers already booked for a schedule
+  Future<List<int>> getBookedSeats(String scheduleId) async {
+    final rows = await _sb
+        .from('bookings')
+        .select('passengers')
+        .eq('bus_id', scheduleId)
+        .inFilter('status', ['Confirmed', 'Checked-in']) as List<dynamic>;
+
+    final seats = <int>[];
+    for (final row in rows) {
+      final pax = (row as Map<String, dynamic>)['passengers'];
+      if (pax is List) {
+        for (final p in pax) {
+          final seatStr =
+              (p as Map<String, dynamic>)['seatNumber'] as String?;
+          final seatNum = seatStr != null ? int.tryParse(seatStr) : null;
+          if (seatNum != null) seats.add(seatNum);
+        }
+      }
+    }
+    return seats;
   }
 
   // Operator: get bookings for schedules belonging to this operator
@@ -83,24 +133,21 @@ class BookingService {
     int limit = 50,
     int offset = 0,
   }) async {
-    var query = _sb
-        .from('bookings')
-        .select('*, bus_schedules(origin, destination, departure_time, arrival_time)')
+    // Start with select — returns PostgrestFilterBuilder
+    var query = _sb.from('bookings').select(
+        '*, bus_schedules(origin, destination, departure_time, arrival_time)');
+
+    if (operatorId != null) query = query.eq('operator_id', operatorId);
+    if (statusFilter != null) query = query.eq('status', statusFilter);
+    if (scheduleId != null) query = query.eq('bus_id', scheduleId);
+
+    final rows = await query
         .order('booked_at', ascending: false)
-        .range(offset, offset + limit - 1);
+        .range(offset, offset + limit - 1) as List<dynamic>;
 
-    if (operatorId != null) {
-      query = query.eq('operator_id', operatorId) as dynamic;
-    }
-    if (statusFilter != null && statusFilter != 'All') {
-      query = query.eq('status', statusFilter) as dynamic;
-    }
-    if (scheduleId != null) {
-      query = query.eq('bus_id', scheduleId) as dynamic;
-    }
-
-    final rows = await query as List<dynamic>;
-    return rows.map((r) => Booking.fromMap(r as Map<String, dynamic>)).toList();
+    return rows
+        .map((r) => Booking.fromMap(r as Map<String, dynamic>))
+        .toList();
   }
 
   // Check in a passenger (operator/conductor)
@@ -109,7 +156,8 @@ class BookingService {
         .from('bookings')
         .update({'status': 'Checked-in'})
         .eq('id', bookingId)
-        .select('*, bus_schedules(origin, destination, departure_time, arrival_time)')
+        .select(
+            '*, bus_schedules(origin, destination, departure_time, arrival_time)')
         .maybeSingle();
     if (data == null) return null;
     return Booking.fromMap(data);
