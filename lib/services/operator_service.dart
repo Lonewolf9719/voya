@@ -10,7 +10,7 @@ class OperatorService {
     final profile = await _sb
         .from('profiles')
         .select('operator_id')
-        .eq('id', userId)
+        .eq('user_id', userId)
         .maybeSingle();
     final opId = profile?['operator_id'] as String?;
     if (opId == null) return null;

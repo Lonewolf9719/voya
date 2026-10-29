@@ -40,7 +40,7 @@ class AuthService {
     final data = await _sb
         .from('profiles')
         .select()
-        .eq('id', uid)
+        .eq('user_id', uid)
         .maybeSingle();
     if (data == null) return null;
     final profile = UserProfile.fromMap(data);
@@ -87,7 +87,7 @@ class AuthService {
           if (phone != null) 'phone': phone,
           if (avatarUrl != null) 'avatar_url': avatarUrl,
         })
-        .eq('id', uid)
+        .eq('user_id', uid)
         .select()
         .single();
     return UserProfile.fromMap(data);
