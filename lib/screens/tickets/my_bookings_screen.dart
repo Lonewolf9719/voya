@@ -58,7 +58,9 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen>
                 final now = DateTime.now();
                 final upcoming = bookings
                     .where((b) =>
-                        (b.status == 'Confirmed' || b.status == 'Checked-in') &&
+                        (b.status == 'Confirmed' ||
+                            b.status == 'Checked-in' ||
+                            b.status == 'Pending Payment') &&
                         (b.travelDate
                                 ?.isAfter(
                                     now.subtract(const Duration(hours: 3))) ??

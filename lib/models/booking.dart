@@ -39,6 +39,7 @@ class Booking {
   final int busPrice;
   final String? paymentProvider;
   final String? paymentPhone;
+  final String? paymentTransactionId;
   final String status;
   final DateTime bookedAt;
   final String? departureId;
@@ -62,6 +63,7 @@ class Booking {
     required this.busPrice,
     this.paymentProvider,
     this.paymentPhone,
+    this.paymentTransactionId,
     required this.status,
     required this.bookedAt,
     this.departureId,
@@ -94,6 +96,7 @@ class Booking {
       busPrice: (map['bus_price'] as num).toInt(),
       paymentProvider: map['payment_provider'] as String?,
       paymentPhone: map['payment_phone'] as String?,
+      paymentTransactionId: map['payment_transaction_id'] as String?,
       status: map['status'] as String? ?? 'Confirmed',
       bookedAt: DateTime.parse(map['booked_at'] as String),
       departureId: map['departure_id'] as String?,
@@ -107,6 +110,12 @@ class Booking {
       arrivalTime: scheduleData?['arrival_time'] as String?,
     );
   }
+
+  // Convenience alias for reference field
+  String get bookingReference => reference;
+
+  // Total fare across all passengers
+  int get totalAmount => busPrice * passengerCount;
 
   String get priceFormatted => 'K${busPrice.toStringAsFixed(0)}';
   int get passengerCount => passengers.isEmpty ? 1 : passengers.length;

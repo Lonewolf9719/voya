@@ -4,11 +4,64 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../models/booking.dart';
 import '../../models/departure.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/booking_provider.dart';
 import '../../services/booking_service.dart';
 import '../../widgets/voya_button.dart';
 import '../../widgets/voya_text_field.dart';
+
+// ── Payment method definitions ─────────────────────────────────────────────
+
+class _PaymentMethod {
+  final String id;
+  final String label;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final bool requiresPhone;
+
+  const _PaymentMethod({
+    required this.id,
+    required this.label,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    this.requiresPhone = true,
+  });
+}
+
+const _kPaymentMethods = [
+  _PaymentMethod(
+    id: 'mtn_momo',
+    label: 'MTN Mobile Money',
+    subtitle: 'Pay via MTN MoMo',
+    icon: Icons.phone_android_rounded,
+    color: Color(0xFFFFCC00),
+  ),
+  _PaymentMethod(
+    id: 'airtel_money',
+    label: 'Airtel Money',
+    subtitle: 'Pay via Airtel Money',
+    icon: Icons.phone_android_rounded,
+    color: Color(0xFFE40000),
+  ),
+  _PaymentMethod(
+    id: 'zamtel_kwacha',
+    label: 'Zamtel Kwacha',
+    subtitle: 'Pay via Zamtel Kwacha',
+    icon: Icons.phone_android_rounded,
+    color: Color(0xFF00843D),
+  ),
+  _PaymentMethod(
+    id: 'cash',
+    label: 'Pay at Station',
+    subtitle: 'Cash on arrival — arrive 15 min early',
+    icon: Icons.account_balance_wallet_rounded,
+    color: Color(0xFF64748B),
+    requiresPhone: false,
+  ),
+];
+
+// ── Main screen ────────────────────────────────────────────────────────────
 
 class BookingFlowScreen extends ConsumerStatefulWidget {
   const BookingFlowScreen({super.key});
@@ -18,11 +71,15 @@ class BookingFlowScreen extends ConsumerStatefulWidget {
 }
 
 class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
-  int _step = 0; // 0: seat selection, 1: passenger details, 2: review
+  int _step = 0; // 0: seat selection, 1: passenger details, 2: review & pay
   bool _submitting = false;
 
   // Passenger form controllers — one set per passenger
   final List<Map<String, TextEditingController>> _passengerCtrls = [];
+
+  // Payment state
+  String _paymentProvider = 'mtn_momo';
+  final _paymentPhoneCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -48,8 +105,11 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
   @override
   void dispose() {
     for (final m in _passengerCtrls) {
-      m.values.forEach((c) => c.dispose());
+      for (var c in m.values) {
+        c.dispose();
+      }
     }
+    _paymentPhoneCtrl.dispose();
     super.dispose();
   }
 
@@ -100,6 +160,10 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
                   departure: departure,
                   controllers: _passengerCtrls,
                   selectedSeats: selectedSeats,
+                  selectedPaymentProvider: _paymentProvider,
+                  paymentPhoneCtrl: _paymentPhoneCtrl,
+                  onPaymentProviderChanged: (id) =>
+                      setState(() => _paymentProvider = id),
                 ),
               ],
             ),
@@ -121,9 +185,12 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
 
   String get _stepTitle {
     switch (_step) {
-      case 0: return 'Select Seats';
-      case 1: return 'Passenger Details';
-      default: return 'Review Booking';
+      case 0:
+        return 'Select Seats';
+      case 1:
+        return 'Passenger Details';
+      default:
+        return 'Review & Pay';
     }
   }
 
@@ -133,7 +200,9 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
       final count = ref.read(passengerCountProvider);
       if (seats.length < count) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Please select $count seat${count > 1 ? 's' : ''}')),
+          SnackBar(
+              content:
+                  Text('Please select $count seat${count > 1 ? 's' : ''}')),
         );
         return;
       }
@@ -144,14 +213,16 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
         if (_passengerCtrls[i]['name']!.text.trim().isEmpty) {
           valid = false;
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Please enter name for passenger ${i + 1}')),
+            SnackBar(
+                content: Text('Please enter name for passenger ${i + 1}')),
           );
           break;
         }
         if (_passengerCtrls[i]['nrc']!.text.trim().isEmpty) {
           valid = false;
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Please enter NRC/ID for passenger ${i + 1}')),
+            SnackBar(
+                content: Text('Please enter NRC/ID for passenger ${i + 1}')),
           );
           break;
         }
@@ -162,14 +233,27 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
   }
 
   void _handleBack() {
-    if (_step == 0) context.pop();
-    else setState(() => _step--);
+    if (_step == 0) {
+      context.pop();
+    } else {
+      setState(() => _step--);
+    }
   }
 
   Future<void> _handleConfirm() async {
+    // Validate mobile money phone number
+    final method =
+        _kPaymentMethods.firstWhere((m) => m.id == _paymentProvider);
+    if (method.requiresPhone && _paymentPhoneCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Please enter your mobile money phone number')),
+      );
+      return;
+    }
+
     final departure = ref.read(selectedDepartureProvider)!;
     final seats = ref.read(selectedSeatsProvider);
-    final profile = ref.read(profileNotifierProvider).valueOrNull;
 
     final passengers = _passengerCtrls.asMap().entries.map((e) {
       final i = e.key;
@@ -177,7 +261,8 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
       return Passenger(
         name: ctrls['name']!.text.trim(),
         nrc: ctrls['nrc']!.text.trim(),
-        seatNumber: i < seats.length ? seats[i] : i + 1,
+        seatNumber:
+            (i < seats.length ? seats[i] : i + 1).toString(),
         phone: ctrls['phone']!.text.trim().isNotEmpty
             ? ctrls['phone']!.text.trim()
             : null,
@@ -190,17 +275,36 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
         scheduleId: departure.scheduleId,
         travelDate: departure.travelDate,
         passengers: passengers,
-        totalAmount: departure.price * passengers.length,
-        paymentMethod: 'cash',
+        paymentProvider: _paymentProvider,
+        paymentPhone: _paymentPhoneCtrl.text.trim(),
       );
-      if (mounted) {
-        ref.read(myBookingsProvider.notifier).refresh();
+      if (!mounted) return;
+      ref.read(myBookingsProvider.notifier).refresh();
+
+      if (_paymentProvider == 'cash') {
         context.go('/booking/confirmation', extra: booking);
+      } else {
+        // Initiate mobile money — navigate to pending screen regardless;
+        // it handles errors and has a retry option.
+        try {
+          await BookingService().initiatePayment(
+            bookingId: booking.id,
+            amount: booking.totalAmount.toDouble(),
+            paymentProvider: _paymentProvider,
+            paymentPhone: _paymentPhoneCtrl.text.trim(),
+          );
+        } catch (_) {
+          // Edge Function failed — booking still created.
+          // PaymentPendingScreen will show retry option.
+        }
+        if (mounted) context.go('/payment-pending', extra: booking);
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Booking failed: $e'), backgroundColor: VoyaTheme.error),
+          SnackBar(
+              content: Text('Booking failed: $e'),
+              backgroundColor: VoyaTheme.error),
         );
       }
     } finally {
@@ -237,20 +341,23 @@ class _SeatSelectionStep extends ConsumerWidget {
           _BookingSummaryCard(departure: departure),
           const SizedBox(height: 20),
           Text('Select $count seat${count > 1 ? 's' : ''}',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              style:
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
-          Row(
+          const Row(
             children: [
               _SeatLegend(color: VoyaTheme.primary, label: 'Selected'),
-              const SizedBox(width: 16),
+              SizedBox(width: 16),
               _SeatLegend(color: VoyaTheme.divider, label: 'Booked'),
-              const SizedBox(width: 16),
-              _SeatLegend(color: Colors.white, label: 'Available', border: true),
+              SizedBox(width: 16),
+              _SeatLegend(
+                  color: Colors.white, label: 'Available', border: true),
             ],
           ),
           const SizedBox(height: 20),
           bookedAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () =>
+                const Center(child: CircularProgressIndicator()),
             error: (_, __) => _SeatGrid(
               totalSeats: totalSeats,
               bookedSeats: const [],
@@ -338,7 +445,8 @@ class _SeatGrid extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: isSelected ? Colors.white : VoyaTheme.textPrimary,
+                  color:
+                      isSelected ? Colors.white : VoyaTheme.textPrimary,
                 ),
               ),
             ),
@@ -353,7 +461,8 @@ class _SeatLegend extends StatelessWidget {
   final Color color;
   final String label;
   final bool border;
-  const _SeatLegend({required this.color, required this.label, this.border = false});
+  const _SeatLegend(
+      {required this.color, required this.label, this.border = false});
 
   @override
   Widget build(BuildContext context) {
@@ -393,21 +502,25 @@ class _PassengerDetailsStep extends StatelessWidget {
       itemCount: controllers.length,
       separatorBuilder: (_, __) => const SizedBox(height: 20),
       itemBuilder: (ctx, i) {
-        final seat = i < selectedSeats.length ? selectedSeats[i] : i + 1;
+        final seat =
+            i < selectedSeats.length ? selectedSeats[i] : i + 1;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: VoyaTheme.primary,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text('Passenger ${i + 1} — Seat $seat',
                       style: const TextStyle(
-                          color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600)),
                 ),
               ],
             ),
@@ -438,17 +551,23 @@ class _PassengerDetailsStep extends StatelessWidget {
   }
 }
 
-// ── Review ──────────────────────────────────────────────────────────────────
+// ── Review & Pay ───────────────────────────────────────────────────────────
 
 class _ReviewStep extends StatelessWidget {
   final Departure departure;
   final List<Map<String, TextEditingController>> controllers;
   final List<int> selectedSeats;
+  final String selectedPaymentProvider;
+  final TextEditingController paymentPhoneCtrl;
+  final ValueChanged<String> onPaymentProviderChanged;
 
   const _ReviewStep({
     required this.departure,
     required this.controllers,
     required this.selectedSeats,
+    required this.selectedPaymentProvider,
+    required this.paymentPhoneCtrl,
+    required this.onPaymentProviderChanged,
   });
 
   @override
@@ -462,13 +581,16 @@ class _ReviewStep extends StatelessWidget {
         children: [
           _BookingSummaryCard(departure: departure),
           const SizedBox(height: 20),
+
+          // Passenger summary
           const Text('Passengers',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
           ...controllers.asMap().entries.map((e) {
             final i = e.key;
             final ctrls = e.value;
-            final seat = i < selectedSeats.length ? selectedSeats[i] : i + 1;
+            final seat =
+                i < selectedSeats.length ? selectedSeats[i] : i + 1;
             return Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: Padding(
@@ -479,7 +601,8 @@ class _ReviewStep extends StatelessWidget {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: VoyaTheme.primary.withOpacity(0.1),
+                        color:
+                            VoyaTheme.primary.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
                       child: Center(
@@ -494,33 +617,66 @@ class _ReviewStep extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(ctrls['name']!.text,
-                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w600)),
                           Text('NRC: ${ctrls['nrc']!.text}',
                               style: const TextStyle(
-                                  fontSize: 12, color: VoyaTheme.textSecondary)),
+                                  fontSize: 12,
+                                  color: VoyaTheme.textSecondary)),
                         ],
                       ),
                     ),
                     Text('K${departure.price}',
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),
             );
           }),
-          const SizedBox(height: 16),
+
+          const SizedBox(height: 20),
+
+          // Payment method selection
+          const Text('Payment Method',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 12),
+          ..._kPaymentMethods.map((method) => _PaymentMethodCard(
+                method: method,
+                isSelected: selectedPaymentProvider == method.id,
+                onTap: () => onPaymentProviderChanged(method.id),
+              )),
+
+          // Phone number input (only for mobile money)
+          if (_kPaymentMethods
+              .firstWhere((m) => m.id == selectedPaymentProvider)
+              .requiresPhone) ...[
+            const SizedBox(height: 12),
+            VoyaTextField(
+              controller: paymentPhoneCtrl,
+              label: 'Mobile money number (e.g. 097XXXXXXX)',
+              prefixIcon: Icons.phone_rounded,
+              keyboardType: TextInputType.phone,
+            ),
+          ],
+
+          const SizedBox(height: 20),
+
+          // Total amount
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: VoyaTheme.primary.withOpacity(0.05),
+              color: VoyaTheme.primary.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: VoyaTheme.primary.withOpacity(0.2)),
+              border: Border.all(
+                  color: VoyaTheme.primary.withValues(alpha: 0.2)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text('Total Amount',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    style: TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w600)),
                 Text('K${total.toStringAsFixed(0)}',
                     style: const TextStyle(
                         fontSize: 20,
@@ -529,28 +685,88 @@ class _ReviewStep extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: VoyaTheme.warning.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.info_outline, color: VoyaTheme.warning, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Payment is collected at the bus station. Please arrive 15 minutes early.',
-                    style: TextStyle(
-                        fontSize: 12, color: VoyaTheme.warning.withOpacity(0.8)),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          const SizedBox(height: 16),
         ],
+      ),
+    );
+  }
+}
+
+// ── Payment method card ────────────────────────────────────────────────────
+
+class _PaymentMethodCard extends StatelessWidget {
+  final _PaymentMethod method;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _PaymentMethodCard({
+    required this.method,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? method.color.withValues(alpha: 0.08)
+              : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? method.color : VoyaTheme.divider,
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: method.color.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(method.icon, color: method.color, size: 22),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(method.label,
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w600)),
+                  Text(method.subtitle,
+                      style: const TextStyle(
+                          fontSize: 12, color: VoyaTheme.textSecondary)),
+                ],
+              ),
+            ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isSelected ? method.color : Colors.transparent,
+                border: Border.all(
+                  color: isSelected ? method.color : VoyaTheme.divider,
+                  width: 2,
+                ),
+              ),
+              child: isSelected
+                  ? const Icon(Icons.check_rounded,
+                      size: 12, color: Colors.white)
+                  : null,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -598,15 +814,18 @@ class _BookingSummaryCard extends StatelessWidget {
                             fontSize: 24,
                             fontWeight: FontWeight.bold)),
                     Text(departure.origin,
-                        style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 13)),
                   ],
                 ),
               ),
               Column(
                 children: [
-                  const Icon(Icons.arrow_forward, color: Colors.white54, size: 18),
+                  const Icon(Icons.arrow_forward,
+                      color: Colors.white54, size: 18),
                   Text(departure.duration,
-                      style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                      style: const TextStyle(
+                          color: Colors.white54, fontSize: 11)),
                 ],
               ),
               Expanded(
@@ -619,7 +838,8 @@ class _BookingSummaryCard extends StatelessWidget {
                             fontSize: 24,
                             fontWeight: FontWeight.bold)),
                     Text(departure.destination,
-                        style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 13)),
                   ],
                 ),
               ),
@@ -658,8 +878,9 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final total = departure.price * count;
     return Container(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.of(context).padding.bottom + 12),
-      decoration: BoxDecoration(
+      padding: EdgeInsets.fromLTRB(
+          16, 12, 16, MediaQuery.of(context).padding.bottom + 12),
+      decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(top: BorderSide(color: VoyaTheme.divider)),
       ),

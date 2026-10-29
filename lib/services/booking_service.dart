@@ -163,6 +163,41 @@ class BookingService {
     return Booking.fromMap(data);
   }
 
+  Future<Map<String, dynamic>> initiatePayment({
+    required String bookingId,
+    required double amount,
+    required String paymentProvider,
+    required String paymentPhone,
+  }) async {
+    final network = _toElicateNetwork(paymentProvider);
+    final response = await _sb.functions.invoke(
+      'initiate-payment',
+      body: {
+        'booking_id': bookingId,
+        'amount': amount,
+        'phone': paymentPhone,
+        'network': network,
+      },
+    );
+    if (response.data == null) {
+      throw Exception('Payment initiation failed (status ${response.status})');
+    }
+    return response.data as Map<String, dynamic>;
+  }
+
+  String _toElicateNetwork(String provider) {
+    switch (provider) {
+      case 'mtn_momo':
+        return 'MTN';
+      case 'airtel_money':
+        return 'AIRTEL';
+      case 'zamtel_kwacha':
+        return 'ZAMTEL';
+      default:
+        return 'MTN';
+    }
+  }
+
   String _generateReference() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     final rand = DateTime.now().millisecondsSinceEpoch;
