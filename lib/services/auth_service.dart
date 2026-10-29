@@ -44,11 +44,11 @@ class AuthService {
         .maybeSingle();
     if (data == null) return null;
     final profile = UserProfile.fromMap(data);
-    // Attach email from the auth user object
+    // Prefer the auth email (always fresh); fall back to profiles.email
     return UserProfile(
       id: profile.id,
       fullName: profile.fullName,
-      email: _sb.auth.currentUser?.email,
+      email: _sb.auth.currentUser?.email ?? profile.email,
       phone: profile.phone,
       role: profile.role,
       operatorId: profile.operatorId,
@@ -56,21 +56,21 @@ class AuthService {
     );
   }
 
-  /// Admin: list all user profiles (requires admin role via RLS or service role)
+  /// Admin: list all user profiles — email now included (profiles.email synced via trigger).
   Future<List<Map<String, dynamic>>> getAllUsers() async {
     final data = await _sb
         .from('profiles')
-        .select('id, full_name, role, phone')
+        .select('id, user_id, email, full_name, role, phone')
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(data as List);
   }
 
-  /// Admin: update a user's role
-  Future<void> updateUserRole(String userId, String newRole) async {
+  /// Admin: update a user's role.
+  Future<void> updateUserRole(String profileId, String newRole) async {
     await _sb
         .from('profiles')
         .update({'role': newRole})
-        .eq('id', userId);
+        .eq('id', profileId);
   }
 
   Future<UserProfile?> updateProfile({

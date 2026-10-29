@@ -201,6 +201,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
                 ] else ...[
+                  // ── Profile info ─────────────────────────────────────────
                   Card(
                     child: Column(
                       children: [
@@ -226,7 +227,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // ── Operator section ────────────────────────────────────
+                  // ── Operator section ──────────────────────────────────────
                   Card(
                     child: Column(
                       children: [
@@ -266,7 +267,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // ── App settings ────────────────────────────────────────
+                  // ── Admin panel entry (admin only) ────────────────────────
+                  if (profile.isAdmin) ...[
+                    Card(
+                      child: Column(
+                        children: [
+                          ListTile(
+                            leading: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF7C3AED).withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(Icons.admin_panel_settings_rounded,
+                                  color: Color(0xFF7C3AED), size: 20),
+                            ),
+                            title: const Text(
+                              'Admin Panel',
+                              style: TextStyle(fontWeight: FontWeight.w500),
+                            ),
+                            subtitle: const Text(
+                              'Manage users, operators & platform',
+                              style: TextStyle(
+                                  fontSize: 12, color: VoyaTheme.textSecondary),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => context.push('/admin'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+
+                  // ── App settings ──────────────────────────────────────────
                   Card(
                     child: Column(
                       children: [
