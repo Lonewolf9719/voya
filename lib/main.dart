@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/constants.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'services/cache_service.dart';
 import 'services/notification_service.dart';
 
 @pragma('vm:entry-point')
@@ -25,6 +26,9 @@ Future<void> main() async {
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
   await NotificationService.initialize();
+
+  // Warm up the local SQLite cache (opens/creates the DB file on first run).
+  await CacheService.instance.database;
 
   runApp(const ProviderScope(child: VoyaApp()));
 }
