@@ -32,7 +32,10 @@ class AuthService {
   Future<void> signOut() => _sb.auth.signOut();
 
   Future<void> resetPassword(String email) =>
-      _sb.auth.resetPasswordForEmail(email);
+      _sb.auth.resetPasswordForEmail(
+        email,
+        redirectTo: 'io.lonewolf.voya://login-callback',
+      );
 
   Future<UserProfile?> fetchProfile() async {
     final uid = _sb.auth.currentUser?.id;

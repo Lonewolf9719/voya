@@ -36,12 +36,30 @@ class _SignupScreenState extends State<SignupScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
-      await AuthService().signUp(
+      final res = await AuthService().signUp(
         email: _emailCtrl.text.trim(),
         password: _passCtrl.text,
         fullName: _nameCtrl.text.trim(),
         phone: _phoneCtrl.text.trim().isNotEmpty ? _phoneCtrl.text.trim() : null,
       );
+
+      // Supabase v2 prevents email enumeration by returning a successful
+      // response even when the email is already registered, but the user
+      // object will have an empty identities list in that case.
+      if (res.user?.identities?.isEmpty == true) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'An account with this email already exists. Try signing in instead.',
+              ),
+              backgroundColor: VoyaTheme.error,
+            ),
+          );
+        }
+        return;
+      }
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

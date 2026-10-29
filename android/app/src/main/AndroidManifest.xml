@@ -33,6 +33,13 @@
                 <action android:name="FLUTTER_NOTIFICATION_CLICK" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Deep link intent filter for Supabase auth callbacks (password reset, email confirm) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="io.lonewolf.voya" android:host="login-callback" />
+            </intent-filter>
         </activity>
 
         <!-- Firebase Cloud Messaging service -->

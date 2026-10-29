@@ -5,6 +5,7 @@ import '../models/booking.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/signup_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
+import '../screens/auth/reset_password_screen.dart';
 import '../screens/home/main_shell.dart';
 import '../screens/booking/results_screen.dart';
 import '../screens/booking/booking_flow_screen.dart';
@@ -25,8 +26,11 @@ GoRouter buildRouter() {
       final session = Supabase.instance.client.auth.currentSession;
       final isLoggedIn = session != null;
       final onAuth = state.matchedLocation.startsWith('/auth');
+      // Allow the reset-password screen even when already logged in
+      // (Supabase creates a recovery session before we can set the new password)
+      final onReset = state.matchedLocation == '/reset-password';
 
-      if (!isLoggedIn && !onAuth) return '/auth/login';
+      if (!isLoggedIn && !onAuth && !onReset) return '/auth/login';
       if (isLoggedIn && onAuth) return '/';
       return null;
     },
@@ -48,6 +52,12 @@ GoRouter buildRouter() {
           GoRoute(path: 'signup', builder: (c, s) => const SignupScreen()),
           GoRoute(path: 'forgot', builder: (c, s) => const ForgotPasswordScreen()),
         ],
+      ),
+      // Password reset — outside /auth so the recovery session doesn't get
+      // redirected to home by the isLoggedIn && onAuth guard above.
+      GoRoute(
+        path: '/reset-password',
+        builder: (c, s) => const ResetPasswordScreen(),
       ),
       // Search results
       GoRoute(
