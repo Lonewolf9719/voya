@@ -1,18 +1,39 @@
 // Starts a mobile-money charge for a booking the caller owns.
 // The client may send only { booking_id }. Amount, phone, and network are read
 // from the booking. bus_price is the per-seat fare; the charge is
-// bus_price * passenger count. This function never sets status to Confirmed.
+// bus_price * passenger count. reference sent to ElicatePay is the booking id,
+// which is what the live webhook echoes in data.reference.
+// This function never sets status to Confirmed.
 //
-// Env: SUPABASE_URL, SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY),
-// ELICATE_API_URL, ELICATE_API_KEY. Service role is not required.
+// Secret names, first non-empty value wins:
+//   ELICATE_SECRET_KEY      — name the deployed live function reads (Elicate secret key)
+//   ELICATE_PAY_SECRET_KEY  — alternate live spelling
+//   ELICATE_API_KEY         — name introduced earlier in this repo
+//   ELICATE_PAY_API_KEY     — alternate spelling of that name
+// Charge URL, first non-empty, otherwise the live Elicate charge endpoint:
+//   ELICATE_API_URL
+//   ELICATE_PAY_API_URL
+//   default https://elicatepay.online/api/v1/payments/charge
+// Also: SUPABASE_URL, SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY).
+// Service role is not used.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+
+const DEFAULT_CHARGE_URL = 'https://elicatepay.online/api/v1/payments/charge'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
   })
+
+function firstEnv(names: string[]): string {
+  for (const name of names) {
+    const value = (Deno.env.get(name) ?? '').trim()
+    if (value) return value
+  }
+  return ''
+}
 
 function networkFor(provider: string): string {
   switch (provider) {
@@ -30,6 +51,11 @@ function chargeAmount(booking: { bus_price: number; passengers: unknown }): numb
     ? booking.passengers.length
     : 1
   return Number(booking.bus_price) * count
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
 }
 
 Deno.serve(async (req) => {
@@ -84,9 +110,14 @@ Deno.serve(async (req) => {
 
   const amount = chargeAmount(booking)
   const currency = 'ZMW'
-  const providerUrl = Deno.env.get('ELICATE_API_URL') ?? ''
-  const providerKey = Deno.env.get('ELICATE_API_KEY') ?? ''
-  if (!providerUrl || !providerKey) {
+  const providerUrl = firstEnv(['ELICATE_API_URL', 'ELICATE_PAY_API_URL']) || DEFAULT_CHARGE_URL
+  const providerKey = firstEnv([
+    'ELICATE_SECRET_KEY',
+    'ELICATE_PAY_SECRET_KEY',
+    'ELICATE_API_KEY',
+    'ELICATE_PAY_API_KEY',
+  ])
+  if (!providerKey) {
     return json({
       error: 'Mobile money is not configured yet. Your booking is saved — try again once payments are enabled.',
     }, 503)
@@ -102,8 +133,7 @@ Deno.serve(async (req) => {
       phone,
       amount,
       currency,
-      reference: booking.reference,
-      booking_id: booking.id,
+      reference: booking.id,
       network: networkFor(booking.payment_provider),
     }),
   })
@@ -113,15 +143,22 @@ Deno.serve(async (req) => {
     return json({ error: 'The payment provider rejected the request. You can retry.' }, 502)
   }
 
-  const transactionId = String(
-    providerBody.transaction_id ?? providerBody.id ?? providerBody.reference ?? '',
-  )
+  const root = asRecord(providerBody) ?? {}
+  const nested = asRecord(root.data) ?? {}
+  const transactionId = String(root.transaction_id ?? nested.transaction_id ?? root.id ?? '')
 
   const { error: touchError } = await supabase.rpc('touch_payment_attempt', {
     _booking_id: booking.id,
     _transaction_id: transactionId,
   })
   if (touchError) {
+    const detail = touchError.message ?? ''
+    if (detail.toLowerCase().includes('capped')) {
+      return json({ error: 'This booking has reached the payment retry limit.' }, 429)
+    }
+    if (detail.toLowerCase().includes('seat')) {
+      return json({ error: 'Those seats are no longer available. Start a new booking.' }, 409)
+    }
     return json({ error: 'Payment started but could not be recorded. Contact support with your reference.' }, 500)
   }
 
@@ -129,6 +166,7 @@ Deno.serve(async (req) => {
     status: 'initiated',
     booking_id: booking.id,
     reference: booking.reference,
+    provider_reference: booking.id,
     amount,
     currency,
   })

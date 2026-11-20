@@ -1175,5 +1175,21 @@ grant execute on function public.get_user_operator_name() to authenticated;
 grant execute on function public.set_device_token_updated_at() to authenticated;
 grant execute on function public.update_updated_at_column() to authenticated;
 
+-- Re-running this file revokes every public function, including ones added later.
+-- Restore the webhook applier when it already exists so that revoke is not sticky.
+do $$
+begin
+  if exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'apply_payment_webhook'
+  ) then
+    revoke all on function public.apply_payment_webhook(uuid, text, text) from public, anon, authenticated;
+    grant execute on function public.apply_payment_webhook(uuid, text, text) to service_role;
+  end if;
+end $$;
+
 -- decrement_seats stays revoked from anon and authenticated (loop above).
 -- service_role retains its existing grant because the loop does not revoke it.

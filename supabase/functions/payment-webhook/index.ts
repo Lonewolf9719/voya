@@ -1,19 +1,32 @@
-// ElicatePay confirmation webhook. verify_jwt is false; the HMAC is the auth.
-// 503 when ELICATE_PAY_WEBHOOK_SECRET is unset.
-// 401 when X-ElicatePay-Signature is missing or does not match.
-// The expected signature is never logged.
-// Amount must equal bookings.bus_price * passenger count and currency must be ZMW.
-// Confirmed / Payment Failed is written only after that check.
+// ElicatePay webhook. verify_jwt is false; the HMAC is the auth.
+// Live body: { event: payment.success | payment.failed | payment.test,
+//              data: { transaction_id, reference } }
+// reference is the booking id. payment.test is acknowledged and ignored.
+// 503 when no webhook secret is set. 401 when X-ElicatePay-Signature is
+// missing or wrong. The expected signature is never logged.
 //
-// Env: ELICATE_PAY_WEBHOOK_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+// Secret names, first non-empty value wins:
+//   ELICATE_WEBHOOK_SECRET       — name the deployed live function reads
+//   ELICATE_PAY_WEBHOOK_SECRET   — name introduced earlier in this repo
+// Also: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+// State changes go through apply_payment_webhook (service role only).
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { amountMatches, parseWebhook } from './parse.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
   })
+
+function firstSecret(names: string[]): string {
+  for (const name of names) {
+    const value = (Deno.env.get(name) ?? '').trim()
+    if (value) return value
+  }
+  return ''
+}
 
 function timingSafeEqual(a: string, b: string): boolean {
   const left = new TextEncoder().encode(a)
@@ -38,10 +51,6 @@ async function hmacHex(secret: string, body: string): Promise<string> {
   return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? value as Record<string, unknown> : {}
-}
-
 function chargeAmount(booking: { bus_price: number; passengers: unknown }): number {
   const count = Array.isArray(booking.passengers) && booking.passengers.length > 0
     ? booking.passengers.length
@@ -52,7 +61,7 @@ function chargeAmount(booking: { bus_price: number; passengers: unknown }): numb
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
 
-  const secret = Deno.env.get('ELICATE_PAY_WEBHOOK_SECRET') ?? ''
+  const secret = firstSecret(['ELICATE_WEBHOOK_SECRET', 'ELICATE_PAY_WEBHOOK_SECRET'])
   if (!secret) {
     return json({ error: 'Payment webhook is not configured.' }, 503)
   }
@@ -70,27 +79,17 @@ Deno.serve(async (req) => {
     return json({ error: 'Invalid signature' }, 401)
   }
 
-  let payload: Record<string, unknown>
+  let payload: unknown
   try {
-    payload = asRecord(JSON.parse(raw))
+    payload = JSON.parse(raw)
   } catch {
     return json({ error: 'Invalid JSON' }, 400)
   }
-  const nested = asRecord(payload.data)
-  const bookingId = String(payload.booking_id ?? nested.booking_id ?? '')
-  const amountRaw = payload.amount ?? nested.amount
-  const currency = String(payload.currency ?? nested.currency ?? '').toUpperCase()
-  const status = String(payload.status ?? nested.status ?? '').toLowerCase()
-  const transactionId = String(
-    payload.transaction_id ?? nested.transaction_id ?? payload.reference ?? '',
-  )
 
-  if (!bookingId || amountRaw === undefined || amountRaw === null) {
-    return json({ error: 'booking_id and amount are required' }, 400)
-  }
-  if (currency !== 'ZMW') {
-    return json({ error: 'Currency does not match this booking' }, 422)
-  }
+  const parsed = parseWebhook(payload)
+  if (parsed.kind === 'test') return json({ ok: true, ignored: true, event: 'payment.test' })
+  if (parsed.kind === 'ignore') return json({ ok: true, ignored: true, event: parsed.event })
+  if (parsed.kind === 'invalid') return json({ error: parsed.error }, parsed.status)
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
@@ -102,42 +101,32 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
-  const { data: booking, error } = await admin
-    .from('bookings')
-    .select('id, bus_price, passengers, status, payment_transaction_id')
-    .eq('id', bookingId)
-    .maybeSingle()
-
-  if (error || !booking) return json({ error: 'Booking not found' }, 404)
-
-  const expectedAmount = chargeAmount(booking)
-  const amount = Number(amountRaw)
-  if (!Number.isFinite(amount) || amount !== expectedAmount) {
-    return json({ error: 'Amount does not match the booking fare' }, 422)
+  if (parsed.amount !== null || parsed.currency !== null) {
+    const { data: booking, error } = await admin
+      .from('bookings')
+      .select('id, bus_price, passengers')
+      .eq('id', parsed.bookingId)
+      .maybeSingle()
+    if (error || !booking) return json({ error: 'Booking not found' }, 404)
+    if (parsed.currency !== null && parsed.currency !== 'ZMW') {
+      return json({ error: 'Currency does not match this booking' }, 422)
+    }
+    if (parsed.amount !== null && !amountMatches(parsed.amount, chargeAmount(booking))) {
+      return json({ error: 'Amount does not match the booking fare' }, 422)
+    }
   }
 
-  const success = ['success', 'successful', 'paid', 'confirmed', 'completed'].includes(status)
-  const failed = ['failed', 'failure', 'cancelled', 'canceled'].includes(status)
-  if (!success && !failed) return json({ error: 'Unrecognised payment status' }, 400)
-
-  if (success && booking.status === 'Confirmed') {
-    return json({ ok: true, status: 'Confirmed' })
+  const { data, error } = await admin.rpc('apply_payment_webhook', {
+    _booking_id: parsed.bookingId,
+    _transaction_id: parsed.transactionId,
+    _event: parsed.event,
+  })
+  if (error) {
+    console.error('payment-webhook apply failed')
+    return json({ error: 'Could not record payment' }, 500)
   }
 
-  const nextStatus = success ? 'Confirmed' : 'Payment Failed'
-  const { error: updateError } = await admin
-    .from('bookings')
-    .update({
-      status: nextStatus,
-      payment_transaction_id: transactionId || booking.payment_transaction_id,
-    })
-    .eq('id', bookingId)
-
-  if (updateError) return json({ error: 'Could not record payment' }, 500)
-
-  if (!success) {
-    await admin.from('booking_seats').delete().eq('booking_id', bookingId)
-  }
-
-  return json({ ok: true, status: nextStatus })
+  const result = data && typeof data === 'object' ? data as { error?: string; ok?: boolean } : {}
+  if (result.error === 'not_found') return json({ error: 'Booking not found' }, 404)
+  return json(result ?? { ok: true })
 })

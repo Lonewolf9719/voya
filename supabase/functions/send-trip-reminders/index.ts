@@ -1,9 +1,11 @@
 // Daily trip reminders. verify_jwt is false because pg_cron has no user JWT.
-// Require header x-cron-secret to match CRON_SECRET. 503 if the secret is unset.
+// Require header x-cron-secret (any capitalisation) to match CRON_SECRET.
+// 503 if CRON_SECRET is unset. 401 if the header is missing or wrong.
 // Bookings have no foreign key to bus_schedules; route text is the bus_* columns.
 //
-// The live cron currently posts with no secret. After deploy, change the cron
-// headers to include x-cron-secret. Do not ship the secret in the app.
+// The live cron job posts only Content-Type. After this function is deployed,
+// update that job or reminders return 401. Do not put CRON_SECRET in the app.
+// The exact SQL is in supabase/cron_send_trip_reminders.sql.
 //
 // Env: CRON_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, FCM_SERVER_KEY (optional).
 

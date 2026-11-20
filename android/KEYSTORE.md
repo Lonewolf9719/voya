@@ -1,6 +1,13 @@
 # Release keystore
 
-Release builds read `android/key.properties` (gitignored). If that file is missing, the release build is signed with the debug key so CI and local checks can still produce an APK.
+`flutter build apk --release` and `flutter build appbundle` require `android/key.properties` (gitignored). If that file is missing, the release task stops with an error instead of signing the store build with the debug key.
+
+Demo and local installs keep working on the debug key:
+
+```bash
+flutter run
+flutter build apk --debug
+```
 
 Create a keystore once and keep it outside the repo:
 
