@@ -10,7 +10,7 @@ export default function Assistant() {
   const [turns, setTurns] = useState<Turn[]>([
     {
       role: 'assistant',
-      text: 'Ask about platform stats, bookings, or routes. Stats use your admin session. I cannot confirm a payment.',
+      text: 'I’m Jarvis. Ask about platform stats, bookings, or routes. Stats use your admin session. I cannot confirm a payment.',
     },
   ])
   const [draft, setDraft] = useState('')
@@ -49,7 +49,7 @@ export default function Assistant() {
   return (
     <div>
       <div className="mb-8">
-        <h2 className="text-white text-2xl font-black tracking-tight">Assistant</h2>
+        <h2 className="text-white text-2xl font-black tracking-tight">Jarvis</h2>
         <p className="text-[#5A6070] text-sm mt-1">English only. Uses your admin login, not a service key.</p>
       </div>
       <div className="bg-[#0F0F1C] border border-[#1C1C30] rounded-xl p-5 space-y-3 min-h-[420px] flex flex-col">

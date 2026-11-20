@@ -14,7 +14,7 @@ const NAV_ITEMS: { id: Tab; label: string; icon: string }[] = [
   { id: 'bookings',  label: 'Bookings',  icon: '⊟' },
   { id: 'users',     label: 'Users',     icon: '◎' },
   { id: 'operators', label: 'Operators', icon: '⊕' },
-  { id: 'assistant', label: 'Assistant', icon: '✦' },
+  { id: 'assistant', label: 'Jarvis', icon: '✦' },
 ]
 
 export default function Sidebar({ activeTab, onTabChange, session }: SidebarProps) {

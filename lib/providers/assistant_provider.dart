@@ -16,7 +16,7 @@ class AssistantNotifier extends Notifier<List<ChatTurn>> {
         ChatTurn(
           role: 'assistant',
           text:
-              'I can search buses, check seats, and explain your bookings. I won’t take payment — you’ll confirm that on the booking screen.',
+              'I’m Jarvis. I can search buses, check seats, and explain your bookings. I won’t take payment — you’ll confirm that on the booking screen.',
         ),
       ];
 

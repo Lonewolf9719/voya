@@ -50,7 +50,7 @@ class MainShell extends ConsumerWidget {
             heroTag: 'voya-assistant',
             backgroundColor: VoyaTheme.primary,
             foregroundColor: Colors.white,
-            tooltip: 'Travel assistant',
+            tooltip: 'Jarvis',
             onPressed: () => context.push('/assistant'),
             child: const Icon(Icons.auto_awesome_rounded),
           ),

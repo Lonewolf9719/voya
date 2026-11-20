@@ -66,7 +66,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   Widget build(BuildContext context) {
     final turns = ref.watch(assistantProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Travel assistant')),
+      appBar: AppBar(title: const Text('Jarvis')),
       body: Column(
         children: [
           Expanded(
