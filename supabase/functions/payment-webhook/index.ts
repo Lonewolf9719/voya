@@ -5,10 +5,7 @@
 // 503 when no webhook secret is set. 401 when X-ElicatePay-Signature is
 // missing or wrong. The expected signature is never logged.
 //
-// Secret names, first non-empty value wins:
-//   ELICATE_WEBHOOK_SECRET       — name the deployed live function reads
-//   ELICATE_PAY_WEBHOOK_SECRET   — name introduced earlier in this repo
-// Also: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+// Env: ELICATE_PAY_WEBHOOK_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 // State changes go through apply_payment_webhook (service role only).
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -19,14 +16,6 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { 'Content-Type': 'application/json' },
   })
-
-function firstSecret(names: string[]): string {
-  for (const name of names) {
-    const value = (Deno.env.get(name) ?? '').trim()
-    if (value) return value
-  }
-  return ''
-}
 
 function timingSafeEqual(a: string, b: string): boolean {
   const left = new TextEncoder().encode(a)
@@ -61,7 +50,7 @@ function chargeAmount(booking: { bus_price: number; passengers: unknown }): numb
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
 
-  const secret = firstSecret(['ELICATE_WEBHOOK_SECRET', 'ELICATE_PAY_WEBHOOK_SECRET'])
+  const secret = (Deno.env.get('ELICATE_PAY_WEBHOOK_SECRET') ?? '').trim()
   if (!secret) {
     return json({ error: 'Payment webhook is not configured.' }, 503)
   }

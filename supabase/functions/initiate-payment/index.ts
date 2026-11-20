@@ -5,17 +5,9 @@
 // which is what the live webhook echoes in data.reference.
 // This function never sets status to Confirmed.
 //
-// Secret names, first non-empty value wins:
-//   ELICATE_SECRET_KEY      — name the deployed live function reads (Elicate secret key)
-//   ELICATE_PAY_SECRET_KEY  — alternate live spelling
-//   ELICATE_API_KEY         — name introduced earlier in this repo
-//   ELICATE_PAY_API_KEY     — alternate spelling of that name
-// Charge URL, first non-empty, otherwise the live Elicate charge endpoint:
-//   ELICATE_API_URL
-//   ELICATE_PAY_API_URL
-//   default https://elicatepay.online/api/v1/payments/charge
-// Also: SUPABASE_URL, SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY).
-// Service role is not used.
+// Env: ELICATE_API_KEY (ElicatePay secret key), SUPABASE_URL,
+// SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY). Service role is not used.
+// The charge URL is the public Elicate endpoint. Test and live are different keys.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -26,14 +18,6 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { 'Content-Type': 'application/json' },
   })
-
-function firstEnv(names: string[]): string {
-  for (const name of names) {
-    const value = (Deno.env.get(name) ?? '').trim()
-    if (value) return value
-  }
-  return ''
-}
 
 function networkFor(provider: string): string {
   switch (provider) {
@@ -110,20 +94,14 @@ Deno.serve(async (req) => {
 
   const amount = chargeAmount(booking)
   const currency = 'ZMW'
-  const providerUrl = firstEnv(['ELICATE_API_URL', 'ELICATE_PAY_API_URL']) || DEFAULT_CHARGE_URL
-  const providerKey = firstEnv([
-    'ELICATE_SECRET_KEY',
-    'ELICATE_PAY_SECRET_KEY',
-    'ELICATE_API_KEY',
-    'ELICATE_PAY_API_KEY',
-  ])
+  const providerKey = (Deno.env.get('ELICATE_API_KEY') ?? '').trim()
   if (!providerKey) {
     return json({
       error: 'Mobile money is not configured yet. Your booking is saved — try again once payments are enabled.',
     }, 503)
   }
 
-  const providerResponse = await fetch(providerUrl, {
+  const providerResponse = await fetch(DEFAULT_CHARGE_URL, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${providerKey}`,

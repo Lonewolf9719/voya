@@ -161,6 +161,10 @@ begin
   end if;
 end $$;
 
+-- The upsert in notification_service uses onConflict: user_id,token.
+create unique index if not exists device_tokens_user_token_unique
+  on public.device_tokens (user_id, token);
+
 update public.bookings
 set payment_provider = case lower(btrim(payment_provider))
   when 'airtel' then 'airtel_money'
@@ -205,6 +209,7 @@ begin
 end;
 $$;
 
+-- shortcut: holds free on the next booked_seats or create_booking call, add a cron that calls expire_stale_holds when a seat must free while nobody searches.
 create or replace function public.expire_stale_holds()
 returns void
 language plpgsql
@@ -1171,7 +1176,18 @@ grant execute on function public.is_admin() to authenticated;
 grant execute on function public.has_role(uuid, public.app_role) to authenticated;
 grant execute on function public.is_operator_member(uuid) to authenticated;
 grant execute on function public.get_my_operator_ids() to authenticated;
-grant execute on function public.get_user_operator_name() to authenticated;
+do $$
+begin
+  if exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'get_user_operator_name'
+  ) then
+    grant execute on function public.get_user_operator_name() to authenticated;
+  end if;
+end $$;
 grant execute on function public.set_device_token_updated_at() to authenticated;
 grant execute on function public.update_updated_at_column() to authenticated;
 
