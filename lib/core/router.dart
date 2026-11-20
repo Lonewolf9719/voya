@@ -44,7 +44,10 @@ GoRouter buildRouter() {
       await routerRefresh.ensureRole();
       final role = routerRefresh.role;
       if (location.startsWith('/admin') && role != 'admin') return '/';
+      // Passengers open /operator/onboarding to register. The dashboard
+      // itself stays limited to operator, conductor, and admin.
       if (location.startsWith('/operator') &&
+          location != '/operator/onboarding' &&
           role != 'operator' &&
           role != 'admin' &&
           role != 'conductor') {

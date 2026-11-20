@@ -139,7 +139,27 @@ create index if not exists bus_schedules_operator_id_idx on public.bus_schedules
 create index if not exists operator_members_operator_id_idx on public.operator_members (operator_id);
 create index if not exists profiles_operator_id_idx on public.profiles (operator_id);
 
-drop index if exists public.device_tokens_user_token_unique;
+-- Live name is a UNIQUE CONSTRAINT (its backing index cannot be dropped
+-- with DROP INDEX). Fall back to DROP INDEX only if it is a plain index.
+do $$
+begin
+  if exists (
+    select 1
+    from pg_constraint
+    where conname = 'device_tokens_user_token_unique'
+      and conrelid = 'public.device_tokens'::regclass
+  ) then
+    alter table public.device_tokens
+      drop constraint device_tokens_user_token_unique;
+  elsif exists (
+    select 1
+    from pg_indexes
+    where schemaname = 'public'
+      and indexname = 'device_tokens_user_token_unique'
+  ) then
+    drop index public.device_tokens_user_token_unique;
+  end if;
+end $$;
 
 update public.bookings
 set payment_provider = case lower(btrim(payment_provider))
@@ -1047,6 +1067,65 @@ create policy operators_update
     where operator_members.user_id = (select auth.uid())
       and operator_members.role = 'owner'
   ));
+
+-- Table-level UPDATE (granted to authenticated today) ignores a column
+-- revoke, so take UPDATE away and give back only the non-privileged columns.
+-- is_active stays admin-only via set_operator_active. verified is revoked
+-- when that column exists.
+revoke update on table public.operators from public, anon, authenticated;
+grant update (name, phone, email, logo_url, contact_person, description)
+  on table public.operators to authenticated;
+
+do $$
+begin
+  if exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'operators'
+      and column_name = 'verified'
+  ) then
+    execute 'revoke update (verified) on table public.operators from public, anon, authenticated';
+  end if;
+end $$;
+
+create or replace function public.guard_operator_activation()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  privileged boolean;
+begin
+  privileged := coalesce(auth.role(), '') = 'service_role'
+    or current_user in ('postgres', 'supabase_admin', 'service_role')
+    or coalesce(public.is_admin(), false);
+
+  if privileged then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' and new.is_active is true then
+    new.is_active := false;
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' and new.is_active is distinct from old.is_active then
+    raise exception 'Only an admin can change whether an operator is active'
+      using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function public.guard_operator_activation() from public, anon, authenticated;
+
+drop trigger if exists guard_operator_activation on public.operators;
+create trigger guard_operator_activation
+  before insert or update on public.operators
+  for each row execute function public.guard_operator_activation();
 
 -- ---------------------------------------------------------------------------
 -- Execute grants. Anon keeps search only. Trigger functions are not RPCs.
