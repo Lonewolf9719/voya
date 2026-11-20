@@ -5,10 +5,63 @@
 -- Admin authority moves to user_roles / has_role(). profiles.role remains the
 -- passenger/operator label. The live guard trigger calls is_admin(), so
 -- replacing is_admin() is enough for that trigger to follow user_roles.
+--
+-- This repo never created app_role, user_roles, or has_role(uuid, app_role).
+-- Create them when the live database does not already have them. The enum
+-- labels match AppRole in supabase/database.types.ts.
 
 -- ---------------------------------------------------------------------------
 -- Admin role source of truth
 -- ---------------------------------------------------------------------------
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_type t
+    join pg_namespace n on n.oid = t.typnamespace
+    where n.nspname = 'public'
+      and t.typname = 'app_role'
+  ) then
+    create type public.app_role as enum ('admin', 'user');
+  end if;
+
+  if to_regclass('public.user_roles') is null then
+    create table public.user_roles (
+      id uuid primary key default gen_random_uuid(),
+      user_id uuid not null,
+      role public.app_role not null,
+      unique (user_id, role)
+    );
+    alter table public.user_roles enable row level security;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'has_role'
+      and p.pronargs = 2
+      and p.proargtypes[0] = 'uuid'::regtype::oid
+      and p.proargtypes[1] = 'public.app_role'::regtype::oid
+  ) then
+    create function public.has_role(_user_id uuid, _role public.app_role)
+    returns boolean
+    language sql
+    stable
+    security definer
+    set search_path = public
+    as $fn$
+      select exists (
+        select 1
+        from public.user_roles
+        where user_id = _user_id
+          and role = _role
+      );
+    $fn$;
+  end if;
+end $$;
 
 insert into public.user_roles (user_id, role)
 select p.user_id, 'admin'::public.app_role
@@ -1189,7 +1242,20 @@ begin
   end if;
 end $$;
 grant execute on function public.set_device_token_updated_at() to authenticated;
-grant execute on function public.update_updated_at_column() to authenticated;
+-- Not created in this repo. Grant only when the live database already has it.
+do $$
+begin
+  if exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'update_updated_at_column'
+      and pg_get_function_identity_arguments(p.oid) = ''
+  ) then
+    grant execute on function public.update_updated_at_column() to authenticated;
+  end if;
+end $$;
 
 -- Re-running this file revokes every public function, including ones added later.
 -- Restore the webhook applier when it already exists so that revoke is not sticky.
