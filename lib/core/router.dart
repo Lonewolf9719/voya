@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/booking.dart';
+import '../providers/locale_provider.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/signup_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/reset_password_screen.dart';
+import '../screens/auth/role_selection_screen.dart';
 import '../screens/home/main_shell.dart';
 import '../screens/booking/results_screen.dart';
 import '../screens/booking/booking_flow_screen.dart';
@@ -15,6 +17,7 @@ import '../screens/tickets/ticket_screen.dart';
 import '../screens/operator/operator_dashboard.dart';
 import '../screens/operator/operator_onboarding_screen.dart';
 import '../screens/admin/admin_screen.dart';
+import '../screens/language_picker_screen.dart';
 
 final GlobalKey<NavigatorState> _rootKey = GlobalKey<NavigatorState>();
 
@@ -22,7 +25,13 @@ GoRouter buildRouter() {
   return GoRouter(
     navigatorKey: _rootKey,
     initialLocation: '/',
-    redirect: (context, state) {
+    redirect: (context, state) async {
+      // ── 1. First-launch language picker ──────────────────────────────────
+      final onLangPicker = state.matchedLocation == '/language-picker';
+      final picked = await hasPickedLanguage();
+      if (!picked && !onLangPicker) return '/language-picker';
+
+      // ── 2. Auth guard ─────────────────────────────────────────────────────
       final session = Supabase.instance.client.auth.currentSession;
       final isLoggedIn = session != null;
       final onAuth = state.matchedLocation.startsWith('/auth');
@@ -30,18 +39,29 @@ GoRouter buildRouter() {
       // (Supabase creates a recovery session before we can set the new password)
       final onReset = state.matchedLocation == '/reset-password';
 
-      if (!isLoggedIn && !onAuth && !onReset) return '/auth/login';
+      if (!isLoggedIn && !onAuth && !onReset && !onLangPicker) {
+        return '/auth/login';
+      }
       if (isLoggedIn && onAuth) return '/';
       return null;
     },
     routes: [
+      // First-launch language picker (shown before auth)
+      GoRoute(
+        path: '/language-picker',
+        builder: (c, s) => const LanguagePickerScreen(),
+      ),
       // Main shell with bottom nav
       ShellRoute(
         builder: (context, state, child) => MainShell(child: child),
         routes: [
           GoRoute(path: '/', builder: (c, s) => const SearchTabPlaceholder()),
-          GoRoute(path: '/bookings', builder: (c, s) => const BookingsTabPlaceholder()),
-          GoRoute(path: '/profile', builder: (c, s) => const ProfileTabPlaceholder()),
+          GoRoute(
+              path: '/bookings',
+              builder: (c, s) => const BookingsTabPlaceholder()),
+          GoRoute(
+              path: '/profile',
+              builder: (c, s) => const ProfileTabPlaceholder()),
         ],
       ),
       // Auth
@@ -49,8 +69,15 @@ GoRouter buildRouter() {
         path: '/auth/login',
         builder: (c, s) => const LoginScreen(),
         routes: [
-          GoRoute(path: 'signup', builder: (c, s) => const SignupScreen()),
-          GoRoute(path: 'forgot', builder: (c, s) => const ForgotPasswordScreen()),
+          GoRoute(path: 'role', builder: (c, s) => const RoleSelectionScreen()),
+          GoRoute(
+            path: 'signup',
+            builder: (c, s) => SignupScreen(
+              role: (s.extra as String?) ?? 'passenger',
+            ),
+          ),
+          GoRoute(
+              path: 'forgot', builder: (c, s) => const ForgotPasswordScreen()),
         ],
       ),
       // Password reset — outside /auth so the recovery session doesn't get
@@ -118,10 +145,7 @@ GoRouter buildRouter() {
 class SearchTabPlaceholder extends StatelessWidget {
   const SearchTabPlaceholder({super.key});
   @override
-  Widget build(BuildContext context) {
-    // Immediately redirect into the real search screen provided by MainShell
-    return const SizedBox.shrink();
-  }
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 class BookingsTabPlaceholder extends StatelessWidget {

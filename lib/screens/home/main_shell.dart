@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
 import '../home/search_screen.dart';
 import '../tickets/my_bookings_screen.dart';
@@ -15,6 +16,7 @@ class MainShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final tabIndex = ref.watch(_tabIndexProvider);
     final profileAsync = ref.watch(profileNotifierProvider);
 
@@ -32,25 +34,26 @@ class MainShell extends ConsumerWidget {
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: tabIndex,
         onTap: (i) {
-          if (i == 0) ref.read(_tabIndexProvider.notifier).state = 0;
-          else if (i == 1) ref.read(_tabIndexProvider.notifier).state = 1;
+          if (i == 0) {
+            ref.read(_tabIndexProvider.notifier).state = 0;
+          } else if (i == 1) ref.read(_tabIndexProvider.notifier).state = 1;
           else if (i == 2) ref.read(_tabIndexProvider.notifier).state = 2;
         },
-        items: const [
+        items: [
           BottomNavigationBarItem(
-            icon: Icon(Icons.search_rounded),
-            activeIcon: Icon(Icons.search_rounded),
-            label: 'Search',
+            icon: const Icon(Icons.search_rounded),
+            activeIcon: const Icon(Icons.search_rounded),
+            label: l10n.navSearch,
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.confirmation_num_outlined),
-            activeIcon: Icon(Icons.confirmation_num_rounded),
-            label: 'Tickets',
+            icon: const Icon(Icons.confirmation_num_outlined),
+            activeIcon: const Icon(Icons.confirmation_num_rounded),
+            label: l10n.navTickets,
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline_rounded),
-            activeIcon: Icon(Icons.person_rounded),
-            label: 'Profile',
+            icon: const Icon(Icons.person_outline_rounded),
+            activeIcon: const Icon(Icons.person_rounded),
+            label: l10n.navProfile,
           ),
         ],
       ),
@@ -58,7 +61,7 @@ class MainShell extends ConsumerWidget {
           ? FloatingActionButton.small(
               backgroundColor: VoyaTheme.accent,
               foregroundColor: Colors.white,
-              tooltip: isAdmin ? 'Admin Panel' : 'Operator Dashboard',
+              tooltip: isAdmin ? l10n.adminPanel : l10n.operatorDashboard,
               onPressed: () => context.push(isAdmin ? '/admin' : '/operator'),
               child: Icon(isAdmin
                   ? Icons.admin_panel_settings_rounded

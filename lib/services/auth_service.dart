@@ -13,12 +13,22 @@ class AuthService {
     required String password,
     required String fullName,
     String? phone,
+    String role = 'passenger',
   }) async {
     final res = await _sb.auth.signUp(
       email: email,
       password: password,
       data: {'full_name': fullName, 'phone': phone},
     );
+    // Persist the chosen role immediately after account creation.
+    // The DB trigger creates the profile row synchronously, so this
+    // update lands on the row before the user ever sees the app.
+    if (res.user != null && res.user!.identities?.isNotEmpty == true) {
+      await _sb
+          .from('profiles')
+          .update({'role': role})
+          .eq('user_id', res.user!.id);
+    }
     return res;
   }
 

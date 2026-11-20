@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/voya_button.dart';
 import '../../widgets/voya_text_field.dart';
@@ -38,18 +39,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     try {
       await ref.read(profileNotifierProvider.notifier).updateProfile(
         fullName: _nameCtrl.text.trim(),
-        phone: _phoneCtrl.text.trim().isNotEmpty ? _phoneCtrl.text.trim() : null,
+        phone: _phoneCtrl.text.trim().isNotEmpty
+            ? _phoneCtrl.text.trim()
+            : null,
       );
       setState(() => _editing = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile updated'), backgroundColor: VoyaTheme.success),
+          const SnackBar(
+              content: Text('Profile updated'),
+              backgroundColor: VoyaTheme.success),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save: $e'), backgroundColor: VoyaTheme.error),
+          SnackBar(
+              content: Text('Failed to save: $e'),
+              backgroundColor: VoyaTheme.error),
         );
       }
     } finally {
@@ -58,17 +65,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _signOut() async {
+    final l10n = AppLocalizations.of(context)!;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Sign Out'),
-        content: const Text('Are you sure you want to sign out?'),
+        title: Text(l10n.signOut),
+        content: Text(l10n.signOutConfirm),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l10n.cancel)),
           TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Sign Out', style: TextStyle(color: VoyaTheme.error))),
+              child: Text(l10n.signOut,
+                  style: const TextStyle(color: VoyaTheme.error))),
         ],
       ),
     );
@@ -80,11 +90,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final profileAsync = ref.watch(profileNotifierProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Profile'),
+        title: Text(l10n.myProfile),
         actions: [
           if (!_editing)
             profileAsync.whenOrNull(
@@ -94,7 +105,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       onPressed: () => _startEditing(p),
                     )
                   : null,
-            ) ?? const SizedBox.shrink(),
+            ) ??
+                const SizedBox.shrink(),
         ],
       ),
       body: profileAsync.when(
@@ -116,7 +128,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             );
           }
 
-          final isOperator = profile.isOperator || profile.operatorId != null;
+          final isOperator =
+              profile.isOperator || profile.operatorId != null;
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
@@ -129,7 +142,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     children: [
                       CircleAvatar(
                         radius: 48,
-                        backgroundColor: VoyaTheme.primary.withValues(alpha: 0.1),
+                        backgroundColor:
+                            VoyaTheme.primary.withValues(alpha: 0.1),
                         child: Text(
                           profile.displayName.isNotEmpty
                               ? profile.displayName[0].toUpperCase()
@@ -159,20 +173,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Edit Profile',
-                              style: TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.w600)),
+                          Text(l10n.editProfile,
+                              style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600)),
                           const SizedBox(height: 16),
                           VoyaTextField(
                             controller: _nameCtrl,
-                            label: 'Full name',
+                            label: l10n.fullName,
                             prefixIcon: Icons.person_outline,
                             textCapitalization: TextCapitalization.words,
                           ),
                           const SizedBox(height: 12),
                           VoyaTextField(
                             controller: _phoneCtrl,
-                            label: 'Phone number',
+                            label: l10n.phoneNumber,
                             prefixIcon: Icons.phone_outlined,
                             keyboardType: TextInputType.phone,
                           ),
@@ -181,15 +196,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             children: [
                               Expanded(
                                 child: VoyaButton(
-                                  label: 'Cancel',
+                                  label: l10n.cancel,
                                   outlined: true,
-                                  onPressed: () => setState(() => _editing = false),
+                                  onPressed: () =>
+                                      setState(() => _editing = false),
                                 ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: VoyaButton(
-                                  label: 'Save',
+                                  label: l10n.save,
                                   loading: _saving,
                                   onPressed: _saveProfile,
                                 ),
@@ -201,7 +217,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
                 ] else ...[
-                  // ── Profile info ─────────────────────────────────────────
                   Card(
                     child: Column(
                       children: [
@@ -227,7 +242,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // ── Operator section ──────────────────────────────────────
+                  // ── Operator section ─────────────────────────────────────
                   Card(
                     child: Column(
                       children: [
@@ -243,15 +258,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 color: VoyaTheme.primary, size: 20),
                           ),
                           title: Text(
-                            isOperator ? 'Operator Dashboard' : 'Become an Operator',
-                            style: const TextStyle(fontWeight: FontWeight.w500),
+                            isOperator
+                                ? 'Operator Dashboard'
+                                : 'Become an Operator',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w500),
                           ),
                           subtitle: Text(
                             isOperator
                                 ? 'Manage routes, schedules & bookings'
                                 : 'Register your bus company on Voya',
                             style: const TextStyle(
-                                fontSize: 12, color: VoyaTheme.textSecondary),
+                                fontSize: 12,
+                                color: VoyaTheme.textSecondary),
                           ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () {
@@ -267,61 +286,35 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // ── Admin panel entry (admin only) ────────────────────────
-                  if (profile.isAdmin) ...[
-                    Card(
-                      child: Column(
-                        children: [
-                          ListTile(
-                            leading: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF7C3AED).withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Icon(Icons.admin_panel_settings_rounded,
-                                  color: Color(0xFF7C3AED), size: 20),
-                            ),
-                            title: const Text(
-                              'Admin Panel',
-                              style: TextStyle(fontWeight: FontWeight.w500),
-                            ),
-                            subtitle: const Text(
-                              'Manage users, operators & platform',
-                              style: TextStyle(
-                                  fontSize: 12, color: VoyaTheme.textSecondary),
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => context.push('/admin'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // ── App settings ──────────────────────────────────────────
+                  // ── App settings ─────────────────────────────────────────
                   Card(
                     child: Column(
                       children: [
                         ListTile(
+                          leading: const Icon(Icons.language_rounded),
+                          title: Text(l10n.language),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => context.push('/language-picker'),
+                        ),
+                        const Divider(height: 1, indent: 56),
+                        ListTile(
                           leading: const Icon(Icons.notifications_outlined),
-                          title: const Text('Notifications'),
+                          title: Text(l10n.notifications),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () {},
                         ),
                         const Divider(height: 1, indent: 56),
                         ListTile(
-                          leading: const Icon(Icons.help_outline_rounded),
-                          title: const Text('Help & Support'),
+                          leading:
+                              const Icon(Icons.help_outline_rounded),
+                          title: Text(l10n.helpSupport),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () {},
                         ),
                         const Divider(height: 1, indent: 56),
                         ListTile(
                           leading: const Icon(Icons.info_outline_rounded),
-                          title: const Text('About Voya'),
+                          title: Text(l10n.aboutVoya),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () {},
                         ),
@@ -331,7 +324,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ],
                 const SizedBox(height: 24),
                 VoyaButton(
-                  label: 'Sign Out',
+                  label: l10n.signOut,
                   outlined: true,
                   color: VoyaTheme.error,
                   width: double.infinity,
@@ -352,16 +345,19 @@ class _ProfileTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
-  const _ProfileTile({required this.icon, required this.label, required this.value});
+  const _ProfileTile(
+      {required this.icon, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
       leading: Icon(icon, color: VoyaTheme.textSecondary, size: 22),
       title: Text(label,
-          style: const TextStyle(fontSize: 12, color: VoyaTheme.textSecondary)),
+          style: const TextStyle(
+              fontSize: 12, color: VoyaTheme.textSecondary)),
       subtitle: Text(value,
-          style: const TextStyle(fontSize: 14, color: VoyaTheme.textPrimary)),
+          style: const TextStyle(
+              fontSize: 14, color: VoyaTheme.textPrimary)),
     );
   }
 }
@@ -372,9 +368,12 @@ class _RoleBadge extends StatelessWidget {
 
   Color get _color {
     switch (role) {
-      case 'admin':    return const Color(0xFF7C3AED);
-      case 'operator': return VoyaTheme.primary;
-      default:         return VoyaTheme.textSecondary;
+      case 'admin':
+        return const Color(0xFF7C3AED);
+      case 'operator':
+        return VoyaTheme.primary;
+      default:
+        return VoyaTheme.textSecondary;
     }
   }
 

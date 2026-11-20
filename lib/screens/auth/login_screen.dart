@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/voya_button.dart';
 import '../../widgets/voya_text_field.dart';
@@ -48,6 +49,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     return Scaffold(
       backgroundColor: VoyaTheme.surface,
       body: SafeArea(
@@ -81,10 +84,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 ),
                 const SizedBox(height: 40),
-                Text('Welcome back',
+                Text(l10n.welcomeBack,
                     style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: 8),
-                Text('Sign in to continue your journey',
+                Text(l10n.signInSubtitle,
                     style: Theme.of(context)
                         .textTheme
                         .bodyMedium
@@ -92,16 +95,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 32),
                 VoyaTextField(
                   controller: _emailCtrl,
-                  label: 'Email address',
+                  label: l10n.emailAddress,
                   keyboardType: TextInputType.emailAddress,
                   prefixIcon: Icons.email_outlined,
                   validator: (v) =>
-                      v?.isEmpty == true ? 'Please enter your email' : null,
+                      v?.isEmpty == true ? l10n.enterEmail : null,
                 ),
                 const SizedBox(height: 16),
                 VoyaTextField(
                   controller: _passCtrl,
-                  label: 'Password',
+                  label: l10n.password,
                   obscureText: _obscurePass,
                   prefixIcon: Icons.lock_outline,
                   suffixIcon: _obscurePass
@@ -110,19 +113,19 @@ class _LoginScreenState extends State<LoginScreen> {
                   onSuffixTap: () =>
                       setState(() => _obscurePass = !_obscurePass),
                   validator: (v) =>
-                      v?.isEmpty == true ? 'Please enter your password' : null,
+                      v?.isEmpty == true ? l10n.enterPassword : null,
                 ),
                 const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: () => context.push('/auth/login/forgot'),
-                    child: const Text('Forgot password?'),
+                    child: Text(l10n.forgotPassword),
                   ),
                 ),
                 const SizedBox(height: 24),
                 VoyaButton(
-                  label: 'Sign In',
+                  label: l10n.signIn,
                   loading: _loading,
                   onPressed: _signIn,
                   width: double.infinity,
@@ -131,11 +134,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text("Don't have an account?",
+                    Text(l10n.noAccount,
                         style: Theme.of(context).textTheme.bodyMedium),
                     TextButton(
-                      onPressed: () => context.push('/auth/login/signup'),
-                      child: const Text('Sign up'),
+                      onPressed: () => context.push('/auth/login/role'),
+                      child: Text(l10n.signUp),
                     ),
                   ],
                 ),

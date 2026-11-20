@@ -22,10 +22,33 @@ class AdminService {
   }
 
   /// Toggle whether an operator is active / suspended.
-  Future<void> setOperatorActive(String operatorId, {required bool active}) async {
+  Future<void> setOperatorActive(String operatorId,
+      {required bool active}) async {
     await _sb
         .from('operators')
-        .update({'is_active': active})
-        .eq('id', operatorId);
+        .update({'is_active': active}).eq('id', operatorId);
+  }
+
+  /// All bookings platform-wide — optionally filtered by status.
+  Future<List<Map<String, dynamic>>> getAllBookings({
+    String? statusFilter,
+    int limit = 150,
+  }) async {
+    var query = _sb.from('bookings').select(
+          '*, bus_schedules(origin, destination, departure_time)',
+        );
+    if (statusFilter != null && statusFilter.isNotEmpty) {
+      query = query.eq('status', statusFilter);
+    }
+    final data =
+        await query.order('booked_at', ascending: false).limit(limit);
+    return List<Map<String, dynamic>>.from(data as List);
+  }
+
+  /// Cancel any booking (admin override).
+  Future<void> cancelBookingAdmin(String bookingId) async {
+    await _sb
+        .from('bookings')
+        .update({'status': 'cancelled'}).eq('id', bookingId);
   }
 }

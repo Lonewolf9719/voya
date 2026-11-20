@@ -60,7 +60,7 @@ class VoyaButton extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: effectiveColor,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: effectiveColor.withOpacity(0.5),
+          disabledBackgroundColor: effectiveColor.withValues(alpha: 0.5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),

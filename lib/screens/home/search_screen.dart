@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/search_provider.dart';
 import '../../services/search_service.dart';
@@ -36,13 +37,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _search() {
     if (_origin == null || _destination == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select origin and destination')),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.selectOriginAndDestination),
+        ),
       );
       return;
     }
     if (_origin == _destination) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Origin and destination cannot be the same')),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.sameOriginDestination),
+        ),
       );
       return;
     }
@@ -73,8 +78,45 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (picked != null) setState(() => _travelDate = picked);
   }
 
+  void _pickPassengers() {
+    final l10n = AppLocalizations.of(context)!;
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.numberOfPassengers,
+                style: const TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 16),
+            ...List.generate(
+              6,
+              (i) => ListTile(
+                title: Text(l10n.passengerCount(i + 1)),
+                trailing: _passengers == i + 1
+                    ? const Icon(Icons.check, color: VoyaTheme.primary)
+                    : null,
+                onTap: () {
+                  setState(() => _passengers = i + 1);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final profile = ref.watch(profileNotifierProvider).valueOrNull;
     final formattedDate = DateFormat('EEE, d MMM yyyy').format(_travelDate);
 
@@ -101,14 +143,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Hello, ${profile?.displayName.split(' ').first ?? 'Traveller'} 👋',
+                        profile != null
+                            ? l10n.helloName(
+                                profile.displayName.split(' ').first)
+                            : l10n.helloTraveller,
                         style: const TextStyle(
-                          color: Colors.white70, fontSize: 14),
+                            color: Colors.white70, fontSize: 14),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Where are you going?',
-                        style: TextStyle(
+                      Text(
+                        l10n.whereGoing,
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
@@ -128,7 +173,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Card(
                   elevation: 4,
-                  shadowColor: Colors.black.withOpacity(0.1),
+                  shadowColor: Colors.black.withValues(alpha: 0.1),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20)),
                   child: Padding(
@@ -137,7 +182,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       children: [
                         // Origin
                         _CityPicker(
-                          label: 'From',
+                          label: l10n.from,
                           value: _origin,
                           icon: Icons.radio_button_checked,
                           iconColor: VoyaTheme.primary,
@@ -152,11 +197,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           children: [
                             Expanded(
                               child: _CityPicker(
-                                label: 'To',
+                                label: l10n.to,
                                 value: _destination,
                                 icon: Icons.location_on_rounded,
                                 iconColor: VoyaTheme.accent,
-                                onChanged: (v) => setState(() => _destination = v),
+                                onChanged: (v) =>
+                                    setState(() => _destination = v),
                               ),
                             ),
                             _SwapButton(
@@ -175,7 +221,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             Expanded(
                               child: _InfoChip(
                                 icon: Icons.calendar_today_rounded,
-                                label: 'Date',
+                                label: l10n.date,
                                 value: formattedDate,
                                 onTap: _pickDate,
                               ),
@@ -184,8 +230,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             Expanded(
                               child: _InfoChip(
                                 icon: Icons.people_rounded,
-                                label: 'Passengers',
-                                value: '$_passengers passenger${_passengers > 1 ? 's' : ''}',
+                                label: l10n.passengers,
+                                value: l10n.passengerCount(_passengers),
                                 onTap: _pickPassengers,
                               ),
                             ),
@@ -198,7 +244,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           child: ElevatedButton.icon(
                             onPressed: _search,
                             icon: const Icon(Icons.search_rounded),
-                            label: const Text('Search Buses'),
+                            label: Text(l10n.searchBuses),
                           ),
                         ),
                       ],
@@ -210,11 +256,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
 
           // Popular routes
-          const SliverToBoxAdapter(
+          SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('Popular Routes',
-                  style: TextStyle(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(l10n.popularRoutes,
+                  style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
                       color: VoyaTheme.textPrimary)),
@@ -252,7 +298,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               });
             },
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: Colors.white,
                 border: Border.all(color: VoyaTheme.divider),
@@ -266,8 +313,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           fontSize: 13, fontWeight: FontWeight.w500)),
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 6),
-                    child: Icon(Icons.arrow_forward, size: 14,
-                        color: VoyaTheme.textSecondary),
+                    child: Icon(Icons.arrow_forward,
+                        size: 14, color: VoyaTheme.textSecondary),
                   ),
                   Text(r['to']!,
                       style: const TextStyle(
@@ -277,40 +324,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           );
         }).toList(),
-      ),
-    );
-  }
-
-  void _pickPassengers() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Number of passengers',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 16),
-            ...List.generate(
-              6,
-              (i) => ListTile(
-                title: Text('${i + 1} passenger${i > 0 ? 's' : ''}'),
-                trailing: _passengers == i + 1
-                    ? const Icon(Icons.check, color: VoyaTheme.primary)
-                    : null,
-                onTap: () {
-                  setState(() => _passengers = i + 1);
-                  Navigator.pop(ctx);
-                },
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -333,6 +346,7 @@ class _CityPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return InkWell(
       onTap: () => _showCityPicker(context),
       borderRadius: BorderRadius.circular(8),
@@ -350,12 +364,13 @@ class _CityPicker extends StatelessWidget {
                         fontSize: 11, color: VoyaTheme.textSecondary)),
                 const SizedBox(height: 2),
                 Text(
-                  value ?? 'Select city',
+                  value ?? l10n.selectCity,
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color:
-                        value != null ? VoyaTheme.textPrimary : VoyaTheme.textSecondary,
+                    color: value != null
+                        ? VoyaTheme.textPrimary
+                        : VoyaTheme.textSecondary,
                   ),
                 ),
               ],
@@ -367,6 +382,7 @@ class _CityPicker extends StatelessWidget {
   }
 
   void _showCityPicker(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -396,7 +412,7 @@ class _CityPicker extends StatelessWidget {
                   child: TextField(
                     autofocus: true,
                     decoration: InputDecoration(
-                      hintText: 'Search city...',
+                      hintText: l10n.searchCity,
                       prefixIcon: const Icon(Icons.search),
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12)),
@@ -410,7 +426,8 @@ class _CityPicker extends StatelessWidget {
                     children: AppConstants.zambianCities
                         .where((c) => c.toLowerCase().contains(query))
                         .map((c) => ListTile(
-                              leading: const Icon(Icons.location_city_rounded,
+                              leading: const Icon(
+                                  Icons.location_city_rounded,
                                   color: VoyaTheme.primary),
                               title: Text(c),
                               onTap: () {
@@ -443,7 +460,7 @@ class _SwapButton extends StatelessWidget {
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: VoyaTheme.primary.withOpacity(0.1),
+          color: VoyaTheme.primary.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(10),
         ),
         child: const Icon(Icons.swap_vert_rounded,

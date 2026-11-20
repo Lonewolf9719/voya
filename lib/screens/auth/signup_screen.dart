@@ -7,7 +7,8 @@ import '../../widgets/voya_button.dart';
 import '../../widgets/voya_text_field.dart';
 
 class SignupScreen extends StatefulWidget {
-  const SignupScreen({super.key});
+  final String role;
+  const SignupScreen({super.key, this.role = 'passenger'});
   @override
   State<SignupScreen> createState() => _SignupScreenState();
 }
@@ -41,6 +42,7 @@ class _SignupScreenState extends State<SignupScreen> {
         password: _passCtrl.text,
         fullName: _nameCtrl.text.trim(),
         phone: _phoneCtrl.text.trim().isNotEmpty ? _phoneCtrl.text.trim() : null,
+        role: widget.role,
       );
 
       // Supabase v2 prevents email enumeration by returning a successful
@@ -61,11 +63,11 @@ class _SignupScreenState extends State<SignupScreen> {
       }
 
       if (mounted) {
+        final msg = widget.role == 'operator'
+            ? 'Account created! Confirm your email, then sign in to set up your operator profile.'
+            : 'Account created! Check your email to confirm.';
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Account created! Check your email to confirm.'),
-            backgroundColor: VoyaTheme.success,
-          ),
+          SnackBar(content: Text(msg), backgroundColor: VoyaTheme.success),
         );
         context.go('/auth/login');
       }
@@ -100,6 +102,50 @@ class _SignupScreenState extends State<SignupScreen> {
               children: [
                 Text('Join Voya',
                     style: Theme.of(context).textTheme.headlineMedium),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: (widget.role == 'operator'
+                                ? const Color(0xFF0F4C75)
+                                : VoyaTheme.primary)
+                            .withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            widget.role == 'operator'
+                                ? Icons.directions_bus_filled_rounded
+                                : Icons.person_rounded,
+                            size: 13,
+                            color: widget.role == 'operator'
+                                ? const Color(0xFF0F4C75)
+                                : VoyaTheme.primary,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            widget.role == 'operator'
+                                ? 'OPERATOR ACCOUNT'
+                                : 'PASSENGER ACCOUNT',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                              color: widget.role == 'operator'
+                                  ? const Color(0xFF0F4C75)
+                                  : VoyaTheme.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 4),
                 Text('Travel smarter across Zambia',
                     style: Theme.of(context)

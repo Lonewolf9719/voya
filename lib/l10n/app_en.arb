@@ -1,0 +1,450 @@
+{
+  "@@locale": "en",
+
+  "appName": "Voya",
+  "@appName": { "description": "Application name" },
+
+  "tagline": "Zambia's Smart Bus Booking",
+  "@tagline": { "description": "App tagline" },
+
+  "loading": "Loading…",
+  "@loading": { "description": "Generic loading text" },
+
+  "retry": "Retry",
+  "@retry": { "description": "Retry button" },
+
+  "cancel": "Cancel",
+  "@cancel": { "description": "Cancel button" },
+
+  "confirm": "Confirm",
+  "@confirm": { "description": "Confirm button" },
+
+  "save": "Save",
+  "@save": { "description": "Save button" },
+
+  "done": "Done",
+  "@done": { "description": "Done button" },
+
+  "back": "Back",
+  "@back": { "description": "Back button" },
+
+  "next": "Next",
+  "@next": { "description": "Next button" },
+
+  "close": "Close",
+  "@close": { "description": "Close button" },
+
+  "yes": "Yes",
+  "@yes": { "description": "Yes option" },
+
+  "no": "No",
+  "@no": { "description": "No option" },
+
+  "ok": "OK",
+  "@ok": { "description": "OK button" },
+
+  "error": "Error",
+  "@error": { "description": "Error label" },
+
+  "somethingWentWrong": "Something went wrong",
+  "@somethingWentWrong": { "description": "Generic error message" },
+
+  "noInternet": "No internet connection",
+  "@noInternet": { "description": "Offline state message" },
+
+  "offlineBanner": "You're offline — showing cached data",
+  "@offlineBanner": { "description": "Offline banner text" },
+
+  "search": "Search",
+  "@search": { "description": "Search label" },
+
+  "edit": "Edit",
+  "@edit": { "description": "Edit button" },
+
+  "delete": "Delete",
+  "@delete": { "description": "Delete button" },
+
+  "signOut": "Sign Out",
+  "@signOut": { "description": "Sign out button" },
+
+  "signOutConfirm": "Are you sure you want to sign out?",
+  "@signOutConfirm": { "description": "Sign out confirmation dialog message" },
+
+  "signOutYes": "Yes, Sign Out",
+  "@signOutYes": { "description": "Confirm sign out" },
+
+  "active": "Active",
+  "@active": { "description": "Active status label" },
+
+  "inactive": "Inactive",
+  "@inactive": { "description": "Inactive status label" },
+
+  "welcomeBack": "Welcome back",
+  "@welcomeBack": { "description": "Login screen heading" },
+
+  "signInSubtitle": "Sign in to continue your journey",
+  "@signInSubtitle": { "description": "Login screen subtitle" },
+
+  "emailAddress": "Email address",
+  "@emailAddress": { "description": "Email field label" },
+
+  "password": "Password",
+  "@password": { "description": "Password field label" },
+
+  "forgotPassword": "Forgot password?",
+  "@forgotPassword": { "description": "Forgot password link" },
+
+  "signIn": "Sign In",
+  "@signIn": { "description": "Sign in button" },
+
+  "noAccount": "Don't have an account?",
+  "@noAccount": { "description": "No account prompt" },
+
+  "signUp": "Sign up",
+  "@signUp": { "description": "Sign up link" },
+
+  "enterEmail": "Please enter your email",
+  "@enterEmail": { "description": "Email validation message" },
+
+  "enterPassword": "Please enter your password",
+  "@enterPassword": { "description": "Password validation message" },
+
+  "createAccount": "Create Account",
+  "@createAccount": { "description": "Sign up screen heading" },
+
+  "fullName": "Full name",
+  "@fullName": { "description": "Full name field label" },
+
+  "phoneNumber": "Phone number",
+  "@phoneNumber": { "description": "Phone number field label" },
+
+  "alreadyHaveAccount": "Already have an account?",
+  "@alreadyHaveAccount": { "description": "Already have account prompt" },
+
+  "enterFullName": "Please enter your full name",
+  "@enterFullName": { "description": "Full name validation" },
+
+  "enterPhone": "Please enter your phone number",
+  "@enterPhone": { "description": "Phone validation" },
+
+  "chooseRole": "Choose your role",
+  "@chooseRole": { "description": "Role selection heading" },
+
+  "roleSubtitle": "How will you use Voya?",
+  "@roleSubtitle": { "description": "Role selection subtitle" },
+
+  "rolePassenger": "I'm a passenger",
+  "@rolePassenger": { "description": "Passenger role option" },
+
+  "rolePassengerDesc": "Search and book intercity bus trips",
+  "@rolePassengerDesc": { "description": "Passenger role description" },
+
+  "roleOperator": "I'm a bus operator",
+  "@roleOperator": { "description": "Operator role option" },
+
+  "roleOperatorDesc": "Manage routes, buses and schedules",
+  "@roleOperatorDesc": { "description": "Operator role description" },
+
+  "continueButton": "Continue",
+  "@continueButton": { "description": "Continue button" },
+
+  "forgotPasswordTitle": "Forgot Password",
+  "@forgotPasswordTitle": { "description": "Forgot password screen title" },
+
+  "forgotPasswordSubtitle": "We'll send you a reset link",
+  "@forgotPasswordSubtitle": { "description": "Forgot password subtitle" },
+
+  "sendResetLink": "Send Reset Link",
+  "@sendResetLink": { "description": "Send reset link button" },
+
+  "backToLogin": "Back to login",
+  "@backToLogin": { "description": "Back to login link" },
+
+  "resetPassword": "Reset Password",
+  "@resetPassword": { "description": "Reset password screen title" },
+
+  "newPassword": "New password",
+  "@newPassword": { "description": "New password field" },
+
+  "confirmPassword": "Confirm password",
+  "@confirmPassword": { "description": "Confirm password field" },
+
+  "passwordsNoMatch": "Passwords don't match",
+  "@passwordsNoMatch": { "description": "Password mismatch error" },
+
+  "updatePassword": "Update Password",
+  "@updatePassword": { "description": "Update password button" },
+
+  "helloTraveller": "Hello, Traveller 👋",
+  "@helloTraveller": { "description": "Greeting for unknown user" },
+
+  "helloName": "Hello, {name} 👋",
+  "@helloName": {
+    "description": "Greeting with user name",
+    "placeholders": { "name": { "type": "String" } }
+  },
+
+  "whereGoing": "Where are you going?",
+  "@whereGoing": { "description": "Home screen heading" },
+
+  "from": "From",
+  "@from": { "description": "Origin label" },
+
+  "to": "To",
+  "@to": { "description": "Destination label" },
+
+  "selectCity": "Select city",
+  "@selectCity": { "description": "City picker placeholder" },
+
+  "searchCity": "Search city...",
+  "@searchCity": { "description": "City search hint" },
+
+  "date": "Date",
+  "@date": { "description": "Date label" },
+
+  "passengers": "Passengers",
+  "@passengers": { "description": "Passengers label" },
+
+  "passengerCount": "{count, plural, =1{1 passenger} other{{count} passengers}}",
+  "@passengerCount": {
+    "description": "Passenger count with pluralization",
+    "placeholders": { "count": { "type": "int" } }
+  },
+
+  "searchBuses": "Search Buses",
+  "@searchBuses": { "description": "Search buses button" },
+
+  "popularRoutes": "Popular Routes",
+  "@popularRoutes": { "description": "Popular routes section heading" },
+
+  "numberOfPassengers": "Number of passengers",
+  "@numberOfPassengers": { "description": "Passenger picker sheet title" },
+
+  "selectOriginAndDestination": "Please select origin and destination",
+  "@selectOriginAndDestination": { "description": "Validation: missing origin or destination" },
+
+  "sameOriginDestination": "Origin and destination cannot be the same",
+  "@sameOriginDestination": { "description": "Validation: same origin and destination" },
+
+  "noBusesFound": "No buses found",
+  "@noBusesFound": { "description": "Empty results heading" },
+
+  "tryDifferentDate": "Try a different date or route",
+  "@tryDifferentDate": { "description": "Empty results subtitle" },
+
+  "changeSearch": "Change search",
+  "@changeSearch": { "description": "Change search action" },
+
+  "seatsLeft": "{count} seats left",
+  "@seatsLeft": {
+    "description": "Available seats label",
+    "placeholders": { "count": { "type": "int" } }
+  },
+
+  "soldOut": "Sold out",
+  "@soldOut": { "description": "Sold out label" },
+
+  "book": "Book",
+  "@book": { "description": "Book button on results card" },
+
+  "full": "Full",
+  "@full": { "description": "Full bus label" },
+
+  "selectSeats": "Select Seats",
+  "@selectSeats": { "description": "Seat selection step heading" },
+
+  "seatAvailable": "Available",
+  "@seatAvailable": { "description": "Available seat label" },
+
+  "seatSelected": "Selected",
+  "@seatSelected": { "description": "Selected seat label" },
+
+  "seatTaken": "Taken",
+  "@seatTaken": { "description": "Taken seat label" },
+
+  "passengerDetails": "Passenger Details",
+  "@passengerDetails": { "description": "Passenger details step heading" },
+
+  "passengerNumber": "Passenger {number}",
+  "@passengerNumber": {
+    "description": "Passenger number label",
+    "placeholders": { "number": { "type": "int" } }
+  },
+
+  "paymentMethod": "Payment Method",
+  "@paymentMethod": { "description": "Payment step heading" },
+
+  "payWithMobileMoney": "Pay with Mobile Money",
+  "@payWithMobileMoney": { "description": "Mobile money payment option" },
+
+  "payWithCash": "Pay with Cash",
+  "@payWithCash": { "description": "Cash payment option" },
+
+  "mobileNumber": "Mobile number",
+  "@mobileNumber": { "description": "Mobile money number field" },
+
+  "totalAmount": "Total",
+  "@totalAmount": { "description": "Total amount label" },
+
+  "confirmBooking": "Confirm Booking",
+  "@confirmBooking": { "description": "Confirm booking button" },
+
+  "bookingConfirmed": "Booking Confirmed!",
+  "@bookingConfirmed": { "description": "Confirmation screen heading" },
+
+  "bookingReference": "Booking Reference",
+  "@bookingReference": { "description": "Booking reference label" },
+
+  "downloadTicket": "Download Ticket",
+  "@downloadTicket": { "description": "Download ticket button" },
+
+  "shareTicket": "Share Ticket",
+  "@shareTicket": { "description": "Share ticket button" },
+
+  "returnHome": "Return Home",
+  "@returnHome": { "description": "Return home button" },
+
+  "processingPayment": "Processing Payment",
+  "@processingPayment": { "description": "Payment pending screen heading" },
+
+  "approvePrompt": "Please approve the payment prompt on your phone",
+  "@approvePrompt": { "description": "Payment pending instruction" },
+
+  "timeRemaining": "Time remaining",
+  "@timeRemaining": { "description": "Countdown label" },
+
+  "paymentSuccessful": "Payment Successful",
+  "@paymentSuccessful": { "description": "Payment success heading" },
+
+  "paymentFailed": "Payment Failed",
+  "@paymentFailed": { "description": "Payment failed heading" },
+
+  "tryAgain": "Try Again",
+  "@tryAgain": { "description": "Try again button" },
+
+  "myTickets": "My Tickets",
+  "@myTickets": { "description": "My tickets screen title" },
+
+  "upcoming": "Upcoming",
+  "@upcoming": { "description": "Upcoming trips tab" },
+
+  "past": "Past",
+  "@past": { "description": "Past trips tab" },
+
+  "cancelled": "Cancelled",
+  "@cancelled": { "description": "Cancelled trips tab" },
+
+  "noUpcomingTrips": "No upcoming trips",
+  "@noUpcomingTrips": { "description": "Empty upcoming tab heading" },
+
+  "bookBusToStart": "Book a bus to get started",
+  "@bookBusToStart": { "description": "Empty upcoming tab subtitle" },
+
+  "searchRoutes": "Search routes",
+  "@searchRoutes": { "description": "Search routes action label" },
+
+  "noPastTrips": "No past trips",
+  "@noPastTrips": { "description": "Empty past tab heading" },
+
+  "completedTripsHere": "Completed trips will appear here",
+  "@completedTripsHere": { "description": "Empty past tab subtitle" },
+
+  "noCancelledBookings": "No cancelled bookings",
+  "@noCancelledBookings": { "description": "Empty cancelled tab heading" },
+
+  "yourTicket": "Your Ticket",
+  "@yourTicket": { "description": "Ticket screen title" },
+
+  "passenger": "Passenger",
+  "@passenger": { "description": "Passenger label on ticket" },
+
+  "seat": "Seat",
+  "@seat": { "description": "Seat label" },
+
+  "operator": "Operator",
+  "@operator": { "description": "Operator label" },
+
+  "departure": "Departure",
+  "@departure": { "description": "Departure label" },
+
+  "arrival": "Arrival",
+  "@arrival": { "description": "Arrival label" },
+
+  "duration": "Duration",
+  "@duration": { "description": "Duration label" },
+
+  "myProfile": "My Profile",
+  "@myProfile": { "description": "Profile screen title" },
+
+  "editProfile": "Edit Profile",
+  "@editProfile": { "description": "Edit profile button" },
+
+  "saveChanges": "Save Changes",
+  "@saveChanges": { "description": "Save changes button" },
+
+  "settings": "Settings",
+  "@settings": { "description": "Settings section heading" },
+
+  "language": "Language",
+  "@language": { "description": "Language settings option" },
+
+  "notifications": "Notifications",
+  "@notifications": { "description": "Notifications settings option" },
+
+  "helpSupport": "Help & Support",
+  "@helpSupport": { "description": "Help & support option" },
+
+  "aboutVoya": "About Voya",
+  "@aboutVoya": { "description": "About Voya option" },
+
+  "chooseLanguage": "Choose Language",
+  "@chooseLanguage": { "description": "Language picker screen title" },
+
+  "languageSubtitle": "Select your preferred language",
+  "@languageSubtitle": { "description": "Language picker subtitle" },
+
+  "langEnglish": "English",
+  "@langEnglish": { "description": "English language option" },
+
+  "langBemba": "Bemba",
+  "@langBemba": { "description": "Bemba language option" },
+
+  "langNyanja": "Nyanja",
+  "@langNyanja": { "description": "Nyanja language option" },
+
+  "langTonga": "Tonga",
+  "@langTonga": { "description": "Tonga language option" },
+
+  "langLozi": "Lozi",
+  "@langLozi": { "description": "Lozi language option" },
+
+  "getStarted": "Get Started",
+  "@getStarted": { "description": "Get started button on language picker" },
+
+  "navSearch": "Search",
+  "@navSearch": { "description": "Bottom nav search tab" },
+
+  "navTickets": "Tickets",
+  "@navTickets": { "description": "Bottom nav tickets tab" },
+
+  "navProfile": "Profile",
+  "@navProfile": { "description": "Bottom nav profile tab" },
+
+  "adminPanel": "Admin Panel",
+  "@adminPanel": { "description": "Admin panel tooltip" },
+
+  "operatorDashboard": "Operator Dashboard",
+  "@operatorDashboard": { "description": "Operator dashboard tooltip" },
+
+  "confirmedStatus": "Confirmed",
+  "@confirmedStatus": { "description": "Confirmed booking status" },
+
+  "cancelledStatus": "Cancelled",
+  "@cancelledStatus": { "description": "Cancelled booking status" },
+
+  "checkedInStatus": "Checked In",
+  "@checkedInStatus": { "description": "Checked in booking status" },
+
+  "pendingStatus": "Pending",
+  "@pendingStatus": { "description": "Pending booking status" }
+}

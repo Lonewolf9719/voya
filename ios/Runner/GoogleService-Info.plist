@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  PLACEHOLDER — replace this entire file with the real GoogleService-Info.plist
+  downloaded from Firebase Console after adding an iOS app:
+
+  1. Go to https://console.firebase.google.com/project/lonewolf-busbud/settings/general
+  2. Click "Add app" → iOS
+  3. Bundle ID: com.lonewolf.busbud
+  4. Download GoogleService-Info.plist and drop it here.
+
+  The GCM_SENDER_ID and PROJECT_ID below are correct; everything else
+  (CLIENT_ID, REVERSED_CLIENT_ID, API_KEY, GOOGLE_APP_ID) must come from
+  the downloaded file.
+-->
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>REPLACE_ME</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>REPLACE_ME</string>
+	<key>API_KEY</key>
+	<string>REPLACE_ME</string>
+	<key>GCM_SENDER_ID</key>
+	<string>581482862117</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.lonewolf.busbud</string>
+	<key>PROJECT_ID</key>
+	<string>lonewolf-busbud</string>
+	<key>STORAGE_BUCKET</key>
+	<string>lonewolf-busbud.appspot.com</string>
+	<key>IS_ADS_ENABLED</key>
+	<false/>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false/>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true/>
+	<key>IS_GCM_ENABLED</key>
+	<true/>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true/>
+	<key>GOOGLE_APP_ID</key>
+	<string>REPLACE_ME</string>
+</dict>
+</plist>

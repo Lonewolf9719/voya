@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/booking.dart';
 import '../../providers/booking_provider.dart';
 import '../../widgets/offline_banner.dart';
+import '../../widgets/voya_empty_state.dart';
 
 class MyBookingsScreen extends ConsumerStatefulWidget {
   const MyBookingsScreen({super.key});
@@ -32,17 +34,18 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final bookingsAsync = ref.watch(myBookingsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Tickets'),
+        title: Text(l10n.myTickets),
         bottom: TabBar(
           controller: _tabCtrl,
-          tabs: const [
-            Tab(text: 'Upcoming'),
-            Tab(text: 'Past'),
-            Tab(text: 'Cancelled'),
+          tabs: [
+            Tab(text: l10n.upcoming),
+            Tab(text: l10n.past),
+            Tab(text: l10n.cancelled),
           ],
         ),
       ),
@@ -51,9 +54,11 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen>
           const OfflineBanner(),
           Expanded(
             child: bookingsAsync.when(
-              loading: () =>
-                  const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Error: $e')),
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => VoyaErrorState(
+                message: e.toString(),
+                onRetry: () => ref.invalidate(myBookingsProvider),
+              ),
               data: (bookings) {
                 final now = DateTime.now();
                 final upcoming = bookings
@@ -61,17 +66,16 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen>
                         (b.status == 'Confirmed' ||
                             b.status == 'Checked-in' ||
                             b.status == 'Pending Payment') &&
-                        (b.travelDate
-                                ?.isAfter(
-                                    now.subtract(const Duration(hours: 3))) ??
+                        (b.travelDate?.isAfter(
+                                now.subtract(const Duration(hours: 3))) ??
                             false))
                     .toList();
                 final past = bookings
                     .where((b) =>
-                        (b.status == 'Confirmed' || b.status == 'Checked-in') &&
-                        (b.travelDate
-                                ?.isBefore(
-                                    now.subtract(const Duration(hours: 3))) ??
+                        (b.status == 'Confirmed' ||
+                            b.status == 'Checked-in') &&
+                        (b.travelDate?.isBefore(
+                                now.subtract(const Duration(hours: 3))) ??
                             false))
                     .toList();
                 final cancelled = bookings
@@ -82,20 +86,30 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen>
                   controller: _tabCtrl,
                   children: [
                     _BookingList(
-                        bookings: upcoming,
-                        emptyMessage: 'No upcoming trips',
-                        onRefresh: () =>
-                            ref.read(myBookingsProvider.notifier).refresh()),
+                      bookings: upcoming,
+                      emptyIcon: Icons.luggage_rounded,
+                      emptyTitle: l10n.noUpcomingTrips,
+                      emptySubtitle: l10n.bookBusToStart,
+                      emptyActionLabel: l10n.searchRoutes,
+                      onEmptyAction: () => context.go('/'),
+                      onRefresh: () =>
+                          ref.read(myBookingsProvider.notifier).refresh(),
+                    ),
                     _BookingList(
-                        bookings: past,
-                        emptyMessage: 'No past trips',
-                        onRefresh: () =>
-                            ref.read(myBookingsProvider.notifier).refresh()),
+                      bookings: past,
+                      emptyIcon: Icons.history_rounded,
+                      emptyTitle: l10n.noPastTrips,
+                      emptySubtitle: l10n.completedTripsHere,
+                      onRefresh: () =>
+                          ref.read(myBookingsProvider.notifier).refresh(),
+                    ),
                     _BookingList(
-                        bookings: cancelled,
-                        emptyMessage: 'No cancelled bookings',
-                        onRefresh: () =>
-                            ref.read(myBookingsProvider.notifier).refresh()),
+                      bookings: cancelled,
+                      emptyIcon: Icons.cancel_outlined,
+                      emptyTitle: l10n.noCancelledBookings,
+                      onRefresh: () =>
+                          ref.read(myBookingsProvider.notifier).refresh(),
+                    ),
                   ],
                 );
               },
@@ -109,12 +123,20 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen>
 
 class _BookingList extends StatelessWidget {
   final List<Booking> bookings;
-  final String emptyMessage;
+  final IconData emptyIcon;
+  final String emptyTitle;
+  final String? emptySubtitle;
+  final String? emptyActionLabel;
+  final VoidCallback? onEmptyAction;
   final Future<void> Function() onRefresh;
 
   const _BookingList({
     required this.bookings,
-    required this.emptyMessage,
+    required this.emptyIcon,
+    required this.emptyTitle,
+    this.emptySubtitle,
+    this.emptyActionLabel,
+    this.onEmptyAction,
     required this.onRefresh,
   });
 
@@ -127,16 +149,12 @@ class _BookingList extends StatelessWidget {
           children: [
             SizedBox(
               height: MediaQuery.of(context).size.height * 0.5,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.confirmation_num_outlined,
-                      size: 72, color: VoyaTheme.divider),
-                  const SizedBox(height: 16),
-                  Text(emptyMessage,
-                      style: const TextStyle(
-                          fontSize: 16, color: VoyaTheme.textSecondary)),
-                ],
+              child: VoyaEmptyState(
+                icon: emptyIcon,
+                title: emptyTitle,
+                subtitle: emptySubtitle,
+                actionLabel: emptyActionLabel,
+                onAction: onEmptyAction,
               ),
             ),
           ],
@@ -161,6 +179,7 @@ class _BookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final date = DateFormat('EEE, d MMM yyyy')
         .format(booking.travelDate ?? DateTime.now());
     final isCancelled = booking.status == 'Cancelled';
@@ -211,7 +230,7 @@ class _BookingCard extends StatelessWidget {
                       size: 14, color: VoyaTheme.textSecondary),
                   const SizedBox(width: 6),
                   Text(
-                    '${booking.passengers.length} passenger${booking.passengers.length > 1 ? 's' : ''}',
+                    l10n.passengerCount(booking.passengers.length),
                     style: const TextStyle(
                         fontSize: 12, color: VoyaTheme.textSecondary),
                   ),
@@ -280,28 +299,23 @@ class _StatusChip extends StatelessWidget {
     }
   }
 
-  String get _label {
-    switch (status) {
-      case 'Confirmed':
-        return 'Confirmed';
-      case 'Cancelled':
-        return 'Cancelled';
-      case 'Checked-in':
-        return 'Checked In';
-      default:
-        return status;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final label = switch (status) {
+      'Confirmed' => l10n.confirmedStatus,
+      'Cancelled' => l10n.cancelledStatus,
+      'Checked-in' => l10n.checkedInStatus,
+      _ => status,
+    };
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: _color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Text(_label,
+      child: Text(label,
           style: TextStyle(
               fontSize: 11, fontWeight: FontWeight.w600, color: _color)),
     );

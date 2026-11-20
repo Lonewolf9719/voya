@@ -18,8 +18,8 @@ class NotificationService {
       sound: true,
     );
 
-    // Setup local notifications
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    // Setup local notifications (use monochrome ic_notification for Android 12+)
+    const androidInit = AndroidInitializationSettings('@drawable/ic_notification');
     const initSettings = InitializationSettings(android: androidInit);
     await _localNotif.initialize(
       initSettings,
@@ -41,8 +41,17 @@ class NotificationService {
     // Handle foreground messages
     FirebaseMessaging.onMessage.listen(_showLocalNotification);
 
-    // Register token
+    // Register token now if already signed in at app start
     await registerToken();
+
+    // Re-register / deregister on auth state changes (covers sign-in after startup)
+    Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+      if (data.event == AuthChangeEvent.signedIn) {
+        await registerToken();
+      } else if (data.event == AuthChangeEvent.signedOut) {
+        await deregisterToken();
+      }
+    });
   }
 
   static Future<void> registerToken() async {
@@ -88,14 +97,14 @@ class NotificationService {
       notification.hashCode,
       notification.title,
       notification.body,
-      NotificationDetails(
+      const NotificationDetails(
         android: AndroidNotificationDetails(
           _channelId,
           _channelName,
           channelDescription: _channelDesc,
           importance: Importance.high,
           priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
+          icon: '@drawable/ic_notification',
         ),
       ),
     );

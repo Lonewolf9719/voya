@@ -5,6 +5,7 @@ import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/admin_service.dart';
+import '../../widgets/voya_empty_state.dart';
 
 // ── Providers ────────────────────────────────────────────────────────────────
 
@@ -108,7 +109,10 @@ class _OverviewTab extends ConsumerWidget {
 
     return statsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => _ErrorState(message: '$e'),
+      error: (e, _) => VoyaErrorState(
+        message: e.toString(),
+        onRetry: () => ref.invalidate(adminStatsProvider),
+      ),
       data: (stats) {
         final totalRevenue = (stats['totalRevenue'] as num?) ?? 0;
         return RefreshIndicator(
@@ -361,12 +365,16 @@ class _UsersTab extends ConsumerWidget {
 
     return usersAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => _ErrorState(message: '$e'),
+      error: (e, _) => VoyaErrorState(
+        message: e.toString(),
+        onRetry: () => ref.invalidate(allUsersProvider),
+      ),
       data: (users) {
         if (users.isEmpty) {
-          return const Center(
-            child: Text('No users found',
-                style: TextStyle(color: VoyaTheme.textSecondary)),
+          return const VoyaEmptyState(
+            icon: Icons.people_outline_rounded,
+            title: 'No users yet',
+            subtitle: 'Users will appear here once they sign up.',
           );
         }
         return RefreshIndicator(
@@ -486,27 +494,16 @@ class _OperatorsTab extends ConsumerWidget {
 
     return opsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => _ErrorState(message: '$e'),
+      error: (e, _) => VoyaErrorState(
+        message: e.toString(),
+        onRetry: () => ref.invalidate(allOperatorsAdminProvider),
+      ),
       data: (operators) {
         if (operators.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.directions_bus_outlined,
-                    size: 56,
-                    color: VoyaTheme.textSecondary.withValues(alpha: 0.3)),
-                const SizedBox(height: 16),
-                const Text('No operators yet',
-                    style: TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w500)),
-                const SizedBox(height: 8),
-                const Text('Operators will appear here once they register.',
-                    style: TextStyle(
-                        color: VoyaTheme.textSecondary, fontSize: 13),
-                    textAlign: TextAlign.center),
-              ],
-            ),
+          return const VoyaEmptyState(
+            icon: Icons.directions_bus_outlined,
+            title: 'No operators yet',
+            subtitle: 'Operators will appear here once they register.',
           );
         }
         return RefreshIndicator(
@@ -641,34 +638,6 @@ class _MetaChip extends StatelessWidget {
             style: const TextStyle(
                 fontSize: 12, color: VoyaTheme.textSecondary)),
       ],
-    );
-  }
-}
-
-// ── Shared widgets ────────────────────────────────────────────────────────────
-
-class _ErrorState extends StatelessWidget {
-  final String message;
-  const _ErrorState({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline, size: 48, color: VoyaTheme.error),
-            const SizedBox(height: 12),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: VoyaTheme.textSecondary, fontSize: 13),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

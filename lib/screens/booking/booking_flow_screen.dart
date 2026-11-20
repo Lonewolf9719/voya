@@ -278,26 +278,9 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
         paymentProvider: _paymentProvider,
         paymentPhone: _paymentPhoneCtrl.text.trim(),
       );
-      if (!mounted) return;
-      ref.read(myBookingsProvider.notifier).refresh();
-
-      if (_paymentProvider == 'cash') {
+      if (mounted) {
+        ref.read(myBookingsProvider.notifier).refresh();
         context.go('/booking/confirmation', extra: booking);
-      } else {
-        // Initiate mobile money — navigate to pending screen regardless;
-        // it handles errors and has a retry option.
-        try {
-          await BookingService().initiatePayment(
-            bookingId: booking.id,
-            amount: booking.totalAmount.toDouble(),
-            paymentProvider: _paymentProvider,
-            paymentPhone: _paymentPhoneCtrl.text.trim(),
-          );
-        } catch (_) {
-          // Edge Function failed — booking still created.
-          // PaymentPendingScreen will show retry option.
-        }
-        if (mounted) context.go('/payment-pending', extra: booking);
       }
     } catch (e) {
       if (mounted) {

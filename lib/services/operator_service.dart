@@ -24,6 +24,48 @@ class OperatorService {
     return BusOperator.fromMap(opData);
   }
 
+  /// Register a new operator and link the current user as owner.
+  Future<BusOperator> registerOperator({
+    required String userId,
+    required String name,
+    String? phone,
+    String? email,
+    String? contactPerson,
+    String? description,
+  }) async {
+    // 1. Insert operator row
+    final opRow = await _sb
+        .from('operators')
+        .insert({
+          'name': name,
+          if (phone != null && phone.isNotEmpty) 'phone': phone,
+          if (email != null && email.isNotEmpty) 'email': email,
+          if (contactPerson != null && contactPerson.isNotEmpty)
+            'contact_person': contactPerson,
+          if (description != null && description.isNotEmpty)
+            'description': description,
+          'is_active': true,
+        })
+        .select()
+        .single();
+    final operator = BusOperator.fromMap(opRow);
+
+    // 2. Create operator_members entry (owner)
+    await _sb.from('operator_members').insert({
+      'user_id': userId,
+      'operator_id': operator.id,
+      'role': 'owner',
+    });
+
+    // 3. Update profile: set operator_id and role = 'operator'
+    await _sb.from('profiles').update({
+      'operator_id': operator.id,
+      'role': 'operator',
+    }).eq('user_id', userId);
+
+    return operator;
+  }
+
   // --- Routes (schedules) ---
 
   Future<List<BusSchedule>> getSchedules(String operatorId) async {

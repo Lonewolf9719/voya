@@ -137,6 +137,39 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
 
     return Scaffold(
       backgroundColor: VoyaTheme.surface,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        automaticallyImplyLeading: false,
+        leading: isFailed
+            ? const BackButton()
+            : IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Cancel',
+                onPressed: () async {
+                  final leave = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Leave Payment?'),
+                      content: const Text(
+                        'Your booking is saved. You can complete payment later from My Tickets.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Stay'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Leave'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (leave == true && mounted) context.go('/bookings');
+                },
+              ),
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),

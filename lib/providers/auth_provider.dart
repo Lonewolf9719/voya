@@ -13,19 +13,26 @@ final sessionProvider = StreamProvider<Session?>((ref) {
 
 /// Loaded profile for the current user.
 final profileProvider = FutureProvider<UserProfile?>((ref) async {
-  final session = await ref.watch(sessionProvider.future);
+  final session = ref.watch(sessionProvider).valueOrNull;
   if (session == null) return null;
   return ref.read(authServiceProvider).fetchProfile();
 });
 
 /// Re-fetchable profile (use this with ref.refresh after update).
+/// Watches sessionProvider so it automatically rebuilds on sign-in / sign-out,
+/// ensuring no stale profile is shown after an account switch.
 final profileNotifierProvider =
     AsyncNotifierProvider<ProfileNotifier, UserProfile?>(ProfileNotifier.new);
 
 class ProfileNotifier extends AsyncNotifier<UserProfile?> {
   @override
   Future<UserProfile?> build() async {
-    final session = Supabase.instance.client.auth.currentSession;
+    // ref.watch(sessionProvider) registers a dependency on the *stream* itself,
+    // so this notifier rebuilds on every auth event (sign-in, sign-out, token
+    // refresh), not just the first emission.
+    // Using .future would only react to the first emission — wrong for account
+    // switching.
+    final session = ref.watch(sessionProvider).valueOrNull;
     if (session == null) return null;
     return ref.read(authServiceProvider).fetchProfile();
   }

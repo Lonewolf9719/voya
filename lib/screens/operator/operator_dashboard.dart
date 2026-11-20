@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
@@ -9,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/booking_provider.dart';
 import '../../services/operator_service.dart';
 import '../../widgets/voya_button.dart';
+import '../../widgets/voya_empty_state.dart';
 import '../../widgets/voya_text_field.dart';
 
 // ── Providers ───────────────────────────────────────────────────────────────
@@ -67,7 +69,7 @@ class _OperatorDashboardState extends ConsumerState<OperatorDashboard>
         ),
       ),
       body: profile?.operatorId == null
-          ? const Center(child: Text('No operator linked to your account.'))
+          ? _NoOperatorState()
           : TabBarView(
               controller: _tabCtrl,
               children: [
@@ -76,6 +78,22 @@ class _OperatorDashboardState extends ConsumerState<OperatorDashboard>
                 _OperatorBookingsTab(),
               ],
             ),
+    );
+  }
+}
+
+// ── No operator linked ───────────────────────────────────────────────────────
+
+class _NoOperatorState extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return VoyaEmptyState(
+      icon: Icons.directions_bus_outlined,
+      title: 'No operator linked',
+      subtitle:
+          'Register your bus company to access the operator dashboard and start managing routes.',
+      actionLabel: 'Register as Operator',
+      onAction: () => context.push('/operator/onboarding'),
     );
   }
 }
@@ -89,50 +107,57 @@ class _OverviewTab extends ConsumerWidget {
 
     return statsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error: $e')),
-      data: (stats) => SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Overview',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 12),
-            GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.5,
-              children: [
-                _StatCard(
-                  label: 'Total Bookings',
-                  value: '${stats['totalBookings'] ?? 0}',
-                  icon: Icons.confirmation_number_rounded,
-                  color: VoyaTheme.primary,
-                ),
-                _StatCard(
-                  label: 'Revenue',
-                  value: 'K${((stats['totalRevenue'] as num?)?.toStringAsFixed(0)) ?? '0'}',
-                  icon: Icons.payments_rounded,
-                  color: VoyaTheme.success,
-                ),
-                _StatCard(
-                  label: 'Confirmed',
-                  value: '${stats['confirmedBookings'] ?? 0}',
-                  icon: Icons.check_circle_rounded,
-                  color: const Color(0xFF0891B2),
-                ),
-                _StatCard(
-                  label: 'Active Routes',
-                  value: '${stats['activeRoutes'] ?? 0}',
-                  icon: Icons.route_rounded,
-                  color: VoyaTheme.accent,
-                ),
-              ],
-            ),
-          ],
+      error: (e, _) => VoyaErrorState(
+        message: e.toString(),
+        onRetry: () => ref.invalidate(operatorStatsProvider),
+      ),
+      data: (stats) => RefreshIndicator(
+        onRefresh: () async => ref.invalidate(operatorStatsProvider),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Overview',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 12),
+              GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 2,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: 1.5,
+                children: [
+                  _StatCard(
+                    label: 'Total Bookings',
+                    value: '${stats['totalBookings'] ?? 0}',
+                    icon: Icons.confirmation_number_rounded,
+                    color: VoyaTheme.primary,
+                  ),
+                  _StatCard(
+                    label: 'Revenue',
+                    value: 'K${((stats['totalRevenue'] as num?)?.toStringAsFixed(0)) ?? '0'}',
+                    icon: Icons.payments_rounded,
+                    color: VoyaTheme.success,
+                  ),
+                  _StatCard(
+                    label: 'Confirmed',
+                    value: '${stats['confirmedBookings'] ?? 0}',
+                    icon: Icons.check_circle_rounded,
+                    color: const Color(0xFF0891B2),
+                  ),
+                  _StatCard(
+                    label: 'Active Routes',
+                    value: '${stats['activeRoutes'] ?? 0}',
+                    icon: Icons.route_rounded,
+                    color: VoyaTheme.accent,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -196,30 +221,25 @@ class _SchedulesTab extends ConsumerWidget {
       ),
       body: schedulesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => VoyaErrorState(
+          message: e.toString(),
+          onRetry: () => ref.invalidate(operatorSchedulesProvider),
+        ),
         data: (schedules) => schedules.isEmpty
-            ? const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.route_rounded,
-                        size: 48, color: VoyaTheme.textSecondary),
-                    SizedBox(height: 12),
-                    Text('No routes yet',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w600)),
-                    SizedBox(height: 4),
-                    Text('Tap + to add your first route.',
-                        style: TextStyle(color: VoyaTheme.textSecondary)),
-                  ],
-                ),
+            ? VoyaEmptyState(
+                icon: Icons.route_rounded,
+                title: 'No routes yet',
+                subtitle: 'Tap + to add your first route.',
               )
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-                itemCount: schedules.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (ctx, i) =>
-                    _ScheduleCard(schedule: schedules[i], ref: ref),
+            : RefreshIndicator(
+                onRefresh: () async => ref.invalidate(operatorSchedulesProvider),
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+                  itemCount: schedules.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (ctx, i) =>
+                      _ScheduleCard(schedule: schedules[i], ref: ref),
+                ),
               ),
       ),
     );
@@ -501,27 +521,26 @@ class _OperatorBookingsTab extends ConsumerWidget {
         Expanded(
           child: bookingsAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => Center(child: Text('Error: $e')),
+            error: (e, _) => VoyaErrorState(
+              message: e.toString(),
+              onRetry: () => ref.invalidate(operatorBookingsProvider(operatorId)),
+            ),
             data: (bookings) => bookings.isEmpty
-                ? const Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.inbox_rounded,
-                            size: 48, color: VoyaTheme.textSecondary),
-                        SizedBox(height: 12),
-                        Text('No bookings yet',
-                            style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w600)),
-                      ],
-                    ),
+                ? const VoyaEmptyState(
+                    icon: Icons.inbox_rounded,
+                    title: 'No bookings yet',
+                    subtitle: 'Bookings on your routes will appear here',
                   )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: bookings.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (ctx, i) =>
-                        _OperatorBookingCard(booking: bookings[i]),
+                : RefreshIndicator(
+                    onRefresh: () async =>
+                        ref.invalidate(operatorBookingsProvider(operatorId)),
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      itemCount: bookings.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (ctx, i) =>
+                          _OperatorBookingCard(booking: bookings[i]),
+                    ),
                   ),
           ),
         ),

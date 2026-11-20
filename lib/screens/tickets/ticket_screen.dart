@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/theme.dart';
 import '../../models/booking.dart';
@@ -21,6 +23,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
   Booking? _booking;
   bool _loading = true;
   bool _cancelling = false;
+  bool _generatingPdf = false;
 
   @override
   void initState() {
@@ -81,21 +84,317 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
     }
   }
 
-  void _share() {
+  void _shareText() {
     if (_booking == null) return;
+    final b = _booking!;
     Share.share(
       'My Voya booking:\n'
-      '${_booking!.origin} → ${_booking!.destination}\n'
-      '${DateFormat('EEE, d MMM yyyy').format(_booking!.travelDate)}'
-      ' at ${_booking!.departureTime}\n'
-      'Ref: ${_booking!.bookingReference}',
+      '${b.origin} → ${b.destination}\n'
+      '${DateFormat('EEE, d MMM yyyy').format(b.travelDate ?? DateTime.now())}'
+      ' at ${b.departureTime}\n'
+      'Ref: ${b.bookingReference}',
+    );
+  }
+
+  Future<void> _downloadPdf() async {
+    if (_booking == null) return;
+    final b = _booking!;
+
+    setState(() => _generatingPdf = true);
+    try {
+      final doc = pw.Document();
+      final dateStr =
+          DateFormat('EEEE, d MMMM yyyy').format(b.travelDate ?? DateTime.now());
+
+      doc.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(36),
+          build: (pw.Context ctx) {
+            return pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                // ── Header ─────────────────────────────────────────────
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          'VOYA',
+                          style: pw.TextStyle(
+                            fontSize: 32,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColor.fromHex('6B21A8'),
+                          ),
+                        ),
+                        pw.Text(
+                          'Intercity Bus Ticket',
+                          style: pw.TextStyle(
+                            fontSize: 12,
+                            color: PdfColors.grey600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 10),
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border.all(
+                            color: PdfColor.fromHex('6B21A8'), width: 1.5),
+                        borderRadius: pw.BorderRadius.circular(8),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.center,
+                        children: [
+                          pw.Text(
+                            'BOOKING REF',
+                            style: pw.TextStyle(
+                              fontSize: 8,
+                              color: PdfColors.grey600,
+                              letterSpacing: 1.5,
+                            ),
+                          ),
+                          pw.SizedBox(height: 4),
+                          pw.Text(
+                            b.bookingReference,
+                            style: pw.TextStyle(
+                              fontSize: 18,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColor.fromHex('6B21A8'),
+                              letterSpacing: 3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 24),
+                pw.Divider(color: PdfColors.grey300),
+                pw.SizedBox(height: 20),
+
+                // ── Route ──────────────────────────────────────────────
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          b.departureTime ?? '-',
+                          style: pw.TextStyle(
+                            fontSize: 28,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColor.fromHex('6B21A8'),
+                          ),
+                        ),
+                        pw.Text(
+                          b.origin ?? '-',
+                          style: pw.TextStyle(
+                            fontSize: 14,
+                            color: PdfColors.grey700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    pw.Text(
+                      '→',
+                      style: pw.TextStyle(
+                        fontSize: 24,
+                        color: PdfColors.grey500,
+                      ),
+                    ),
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Text(
+                          b.arrivalTime ?? '-',
+                          style: pw.TextStyle(
+                            fontSize: 28,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColor.fromHex('6B21A8'),
+                          ),
+                        ),
+                        pw.Text(
+                          b.destination ?? '-',
+                          style: pw.TextStyle(
+                            fontSize: 14,
+                            color: PdfColors.grey700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 20),
+
+                // ── Trip details ───────────────────────────────────────
+                pw.Container(
+                  padding: const pw.EdgeInsets.all(14),
+                  decoration: pw.BoxDecoration(
+                    color: PdfColors.grey100,
+                    borderRadius: pw.BorderRadius.circular(8),
+                  ),
+                  child: pw.Column(
+                    children: [
+                      _pdfRow('Date', dateStr),
+                      pw.SizedBox(height: 8),
+                      _pdfRow('Operator', b.operatorName ?? '-'),
+                      pw.SizedBox(height: 8),
+                      _pdfRow('Status', b.status.toUpperCase()),
+                      pw.SizedBox(height: 8),
+                      _pdfRow('Passengers', '${b.passengers.length}'),
+                    ],
+                  ),
+                ),
+                pw.SizedBox(height: 20),
+
+                // ── Passengers ─────────────────────────────────────────
+                pw.Text(
+                  'PASSENGERS',
+                  style: pw.TextStyle(
+                    fontSize: 11,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.grey600,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                pw.SizedBox(height: 10),
+                pw.Table(
+                  border: pw.TableBorder.all(color: PdfColors.grey300),
+                  columnWidths: {
+                    0: const pw.FlexColumnWidth(1),
+                    1: const pw.FlexColumnWidth(3),
+                    2: const pw.FlexColumnWidth(3),
+                  },
+                  children: [
+                    pw.TableRow(
+                      decoration:
+                          const pw.BoxDecoration(color: PdfColors.grey200),
+                      children: [
+                        _tableHeader('Seat'),
+                        _tableHeader('Full Name'),
+                        _tableHeader('NRC / Passport'),
+                      ],
+                    ),
+                    ...b.passengers.map(
+                      (p) => pw.TableRow(
+                        children: [
+                          _tableCell(p.seatNumber),
+                          _tableCell(p.name),
+                          _tableCell(p.nrc),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 20),
+
+                // ── Total ──────────────────────────────────────────────
+                pw.Divider(color: PdfColors.grey300),
+                pw.SizedBox(height: 12),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'Total Amount',
+                      style: pw.TextStyle(
+                        fontSize: 14,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.Text(
+                      'K${b.totalAmount.toStringAsFixed(0)}',
+                      style: pw.TextStyle(
+                        fontSize: 22,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColor.fromHex('6B21A8'),
+                      ),
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 24),
+
+                // ── Footer ─────────────────────────────────────────────
+                pw.Divider(color: PdfColors.grey300),
+                pw.SizedBox(height: 8),
+                pw.Text(
+                  'This is an official Voya e-ticket. Present this document or '
+                  'your booking reference at boarding. Powered by Voya — '
+                  'lonewolfin.com',
+                  style: const pw.TextStyle(
+                    fontSize: 9,
+                    color: PdfColors.grey500,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+      await Printing.sharePdf(
+        bytes: await doc.save(),
+        filename: 'voya-ticket-${b.bookingReference}.pdf',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Could not generate PDF: $e'),
+              backgroundColor: VoyaTheme.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _generatingPdf = false);
+    }
+  }
+
+  // PDF helpers
+  static pw.Widget _pdfRow(String label, String value) {
+    return pw.Row(
+      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+      children: [
+        pw.Text(label,
+            style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 11)),
+        pw.Text(value,
+            style:
+                pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
+      ],
+    );
+  }
+
+  static pw.Widget _tableHeader(String text) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(
+          fontSize: 10,
+          fontWeight: pw.FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  static pw.Widget _tableCell(String text) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: pw.Text(text, style: const pw.TextStyle(fontSize: 10)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        appBar: AppBar(title: const Text('Ticket')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
     }
     if (_booking == null) {
       return Scaffold(
@@ -105,7 +404,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
     }
 
     final b = _booking!;
-    final date = DateFormat('EEE, d MMMM yyyy').format(b.travelDate);
+    final date = DateFormat('EEE, d MMMM yyyy').format(b.travelDate ?? DateTime.now());
 
     return Scaffold(
       appBar: AppBar(
@@ -113,7 +412,19 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.share_rounded),
-            onPressed: _share,
+            tooltip: 'Share',
+            onPressed: _shareText,
+          ),
+          IconButton(
+            icon: _generatingPdf
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.picture_as_pdf_rounded),
+            tooltip: 'Download PDF',
+            onPressed: _generatingPdf ? null : _downloadPdf,
           ),
         ],
       ),
@@ -128,7 +439,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                 padding: const EdgeInsets.all(12),
                 margin: const EdgeInsets.only(bottom: 16),
                 decoration: BoxDecoration(
-                  color: VoyaTheme.error.withOpacity(0.1),
+                  color: VoyaTheme.error.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Row(
@@ -136,10 +447,13 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                     Icon(Icons.cancel_outlined, color: VoyaTheme.error),
                     SizedBox(width: 8),
                     Text('This booking has been cancelled',
-                        style: TextStyle(color: VoyaTheme.error, fontWeight: FontWeight.w600)),
+                        style: TextStyle(
+                            color: VoyaTheme.error,
+                            fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),
+
             // Route card
             Card(
               child: Padding(
@@ -152,19 +466,20 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(b.departureTime,
+                              Text(b.departureTime ?? '-',
                                   style: const TextStyle(
                                       fontSize: 28,
                                       fontWeight: FontWeight.bold,
                                       color: VoyaTheme.primary)),
-                              Text(b.origin,
-                                  style: const TextStyle(color: VoyaTheme.textSecondary)),
+                              Text(b.origin ?? '-',
+                                  style: const TextStyle(
+                                      color: VoyaTheme.textSecondary)),
                             ],
                           ),
                         ),
-                        Column(
+                        const Column(
                           children: [
-                            const Icon(Icons.arrow_forward,
+                            Icon(Icons.arrow_forward,
                                 color: VoyaTheme.textSecondary),
                           ],
                         ),
@@ -172,13 +487,14 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              Text(b.arrivalTime,
+                              Text(b.arrivalTime ?? '-',
                                   style: const TextStyle(
                                       fontSize: 28,
                                       fontWeight: FontWeight.bold,
                                       color: VoyaTheme.primary)),
-                              Text(b.destination,
-                                  style: const TextStyle(color: VoyaTheme.textSecondary)),
+                              Text(b.destination ?? '-',
+                                  style: const TextStyle(
+                                      color: VoyaTheme.textSecondary)),
                             ],
                           ),
                         ),
@@ -191,7 +507,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                     const SizedBox(height: 8),
                     _InfoRow(
                       label: 'Seats',
-                      value: b.passengers.map((p) => '${p.seatNumber}').join(', '),
+                      value: b.passengers.map((p) => p.seatNumber).join(', '),
                     ),
                     const SizedBox(height: 8),
                     _InfoRow(
@@ -203,6 +519,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
               ),
             ),
             const SizedBox(height: 16),
+
             // Passengers
             Card(
               child: Padding(
@@ -211,7 +528,8 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Passengers',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        style: TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 12),
                     ...b.passengers.map((p) => Padding(
                           padding: const EdgeInsets.only(bottom: 10),
@@ -221,11 +539,12 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                                 width: 32,
                                 height: 32,
                                 decoration: BoxDecoration(
-                                  color: VoyaTheme.primary.withOpacity(0.1),
+                                  color: VoyaTheme.primary
+                                      .withValues(alpha: 0.1),
                                   shape: BoxShape.circle,
                                 ),
                                 child: Center(
-                                  child: Text('${p.seatNumber}',
+                                  child: Text(p.seatNumber,
                                       style: const TextStyle(
                                           color: VoyaTheme.primary,
                                           fontWeight: FontWeight.bold,
@@ -235,7 +554,8 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
                                   children: [
                                     Text(p.name,
                                         style: const TextStyle(
@@ -255,6 +575,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
               ),
             ),
             const SizedBox(height: 16),
+
             // Payment summary
             Card(
               child: Padding(
@@ -274,19 +595,22 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            // Reference
+
+            // Booking reference
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: VoyaTheme.primary.withOpacity(0.05),
+                color: VoyaTheme.primary.withValues(alpha: 0.05),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: VoyaTheme.primary.withOpacity(0.2)),
+                border: Border.all(
+                    color: VoyaTheme.primary.withValues(alpha: 0.2)),
               ),
               child: Column(
                 children: [
                   const Text('Booking Reference',
-                      style: TextStyle(fontSize: 12, color: VoyaTheme.textSecondary)),
+                      style: TextStyle(
+                          fontSize: 12, color: VoyaTheme.textSecondary)),
                   const SizedBox(height: 6),
                   Text(
                     b.bookingReference,
@@ -299,8 +623,19 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 16),
+
+            // Download PDF button
+            VoyaButton(
+              label: 'Download PDF',
+              loading: _generatingPdf,
+              width: double.infinity,
+              icon: Icons.picture_as_pdf_rounded,
+              onPressed: _generatingPdf ? null : _downloadPdf,
+            ),
+
             if (b.isCancellable) ...[
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
               VoyaButton(
                 label: 'Cancel Booking',
                 outlined: true,
@@ -348,10 +683,10 @@ class _StatusBadge extends StatelessWidget {
 
   Color get _color {
     switch (status) {
-      case 'confirmed': return VoyaTheme.success;
-      case 'cancelled': return VoyaTheme.error;
-      case 'checked_in': return VoyaTheme.primary;
-      default: return VoyaTheme.warning;
+      case 'confirmed':   return VoyaTheme.success;
+      case 'cancelled':   return VoyaTheme.error;
+      case 'checked_in':  return VoyaTheme.primary;
+      default:            return VoyaTheme.warning;
     }
   }
 
@@ -360,7 +695,7 @@ class _StatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: _color.withOpacity(0.1),
+        color: _color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(

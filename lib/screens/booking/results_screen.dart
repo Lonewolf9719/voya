@@ -3,16 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/departure.dart';
 import '../../providers/booking_provider.dart';
 import '../../providers/search_provider.dart';
 import '../../widgets/offline_banner.dart';
+import '../../widgets/voya_empty_state.dart';
 
 class ResultsScreen extends ConsumerWidget {
   const ResultsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final query = ref.watch(searchQueryProvider);
     final resultsAsync = ref.watch(searchResultsProvider);
 
@@ -43,10 +46,19 @@ class ResultsScreen extends ConsumerWidget {
           Expanded(
             child: resultsAsync.when(
               loading: () => const _ResultsShimmer(),
-              error: (e, _) => _ErrorView(message: e.toString()),
+              error: (e, _) => VoyaErrorState(
+                message: e.toString(),
+                onRetry: () => ref.invalidate(searchResultsProvider),
+              ),
               data: (results) {
                 if (results.isEmpty) {
-                  return const _EmptyResults();
+                  return VoyaEmptyState(
+                    icon: Icons.directions_bus_outlined,
+                    title: l10n.noBusesFound,
+                    subtitle: l10n.tryDifferentDate,
+                    actionLabel: l10n.changeSearch,
+                    onAction: () => context.pop(),
+                  );
                 }
                 return ListView.separated(
                   padding: const EdgeInsets.all(16),
@@ -73,6 +85,7 @@ class _BusCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final totalPrice = departure.price * passengers;
     final isAvailable = departure.availableSeats >= passengers;
 
@@ -173,8 +186,8 @@ class _BusCard extends ConsumerWidget {
                     children: [
                       Text(
                         isAvailable
-                            ? '${departure.availableSeats} seats left'
-                            : 'Sold out',
+                            ? l10n.seatsLeft(departure.availableSeats)
+                            : l10n.soldOut,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -194,8 +207,8 @@ class _BusCard extends ConsumerWidget {
                             color: VoyaTheme.primary,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Text('Book',
-                              style: TextStyle(
+                          child: Text(l10n.book,
+                              style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13)),
@@ -208,8 +221,8 @@ class _BusCard extends ConsumerWidget {
                             color: VoyaTheme.divider,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Text('Full',
-                              style: TextStyle(
+                          child: Text(l10n.full,
+                              style: const TextStyle(
                                   color: VoyaTheme.textSecondary,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13)),
@@ -274,56 +287,6 @@ class _ClassBadge extends StatelessWidget {
       ),
       child: Text(busClass,
           style: TextStyle(fontSize: 11, color: _color, fontWeight: FontWeight.w600)),
-    );
-  }
-}
-
-class _EmptyResults extends StatelessWidget {
-  const _EmptyResults();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.directions_bus_outlined,
-              size: 80, color: VoyaTheme.divider),
-          SizedBox(height: 16),
-          Text('No buses found',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-          SizedBox(height: 8),
-          Text('Try a different date or route',
-              style: TextStyle(color: VoyaTheme.textSecondary)),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  final String message;
-  const _ErrorView({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline, size: 60, color: VoyaTheme.error),
-            const SizedBox(height: 16),
-            const Text('Something went wrong',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Text(message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: VoyaTheme.textSecondary)),
-          ],
-        ),
-      ),
     );
   }
 }

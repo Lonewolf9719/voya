@@ -1,19 +1,25 @@
 import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/constants.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'l10n/app_localizations.dart';
+import 'providers/auth_provider.dart';
+import 'providers/booking_provider.dart';
+import 'providers/locale_provider.dart';
 import 'services/cache_service.dart';
 import 'services/notification_service.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp();
+  if (!kIsWeb) await Firebase.initializeApp();
 }
 
 Future<void> main() async {
@@ -24,13 +30,12 @@ Future<void> main() async {
     anonKey: AppConstants.supabaseAnonKey,
   );
 
-  await Firebase.initializeApp();
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-
-  await NotificationService.initialize();
-
-  // Warm up the local SQLite cache (opens/creates the DB file on first run).
-  await CacheService.instance.database;
+  if (!kIsWeb) {
+    await Firebase.initializeApp();
+    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+    await NotificationService.initialize();
+    await CacheService.instance.database;
+  }
 
   runApp(const ProviderScope(child: VoyaApp()));
 }
@@ -48,16 +53,15 @@ class _VoyaAppState extends ConsumerState<VoyaApp> {
   @override
   void initState() {
     super.initState();
-    // Create the router once and keep it — re-creating it on every build
-    // would reset all navigation state.
     _router = buildRouter();
-
-    // Listen for the passwordRecovery event fired when a user taps the reset
-    // link in their email. Supabase processes the deep-link token and raises
-    // this event; we then push the ResetPasswordScreen.
     _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
       if (data.event == AuthChangeEvent.passwordRecovery) {
         _router.push('/reset-password');
+      }
+      if (data.event == AuthChangeEvent.signedIn ||
+          data.event == AuthChangeEvent.signedOut) {
+        ref.invalidate(profileNotifierProvider);
+        ref.invalidate(myBookingsProvider);
       }
     });
   }
@@ -70,11 +74,26 @@ class _VoyaAppState extends ConsumerState<VoyaApp> {
 
   @override
   Widget build(BuildContext context) {
+    final locale = ref.watch(localeProvider).valueOrNull;
     return MaterialApp.router(
       title: 'Voya',
       theme: VoyaTheme.light,
       routerConfig: _router,
       debugShowCheckedModeBanner: false,
+      locale: locale,
+      supportedLocales: const [
+        Locale('en'),
+        Locale('bem'),
+        Locale('ny'),
+        Locale('toi'),
+        Locale('loz'),
+      ],
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
     );
   }
 }

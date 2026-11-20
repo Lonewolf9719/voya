@@ -12,8 +12,14 @@ final selectedDepartureProvider = StateProvider<Departure?>((ref) => null);
 // Number of passengers chosen
 final passengerCountProvider = StateProvider<int>((ref) => 1);
 
-// Selected seat labels (e.g. ['1A', '1B'])
-final selectedSeatsProvider = StateProvider<List<String>>((ref) => []);
+// Selected seat numbers (integer seat numbers, e.g. [1, 3, 5])
+final selectedSeatsProvider = StateProvider<List<int>>((ref) => []);
+
+// Booked seat numbers for a given schedule (for the seat picker UI)
+final bookedSeatsProvider =
+    FutureProvider.autoDispose.family<List<int>, String>((ref, scheduleId) async {
+  return ref.read(bookingServiceProvider).getBookedSeats(scheduleId);
+});
 
 // My bookings list
 final myBookingsProvider =
@@ -37,7 +43,7 @@ class MyBookingsNotifier extends AsyncNotifier<List<Booking>> {
     required DateTime travelDate,
     required List<Passenger> passengers,
     required String paymentProvider,
-    required String paymentPhone,
+    String paymentPhone = '',
   }) async {
     final booking = await ref.read(bookingServiceProvider).createBooking(
           scheduleId: scheduleId,
@@ -56,14 +62,14 @@ class MyBookingsNotifier extends AsyncNotifier<List<Booking>> {
   }
 }
 
-// Operator bookings (with status filter)
-final operatorBookingFilterProvider = StateProvider<String>((ref) => 'All');
+// Operator bookings — filter is null for "All"
+final operatorBookingFilterProvider = StateProvider<String?>((ref) => null);
 
 final operatorBookingsProvider =
     FutureProvider.autoDispose.family<List<Booking>, String>((ref, operatorId) async {
   final filter = ref.watch(operatorBookingFilterProvider);
   return ref.read(bookingServiceProvider).getOperatorBookings(
         operatorId: operatorId,
-        statusFilter: filter == 'All' ? null : filter,
+        statusFilter: filter, // null → no filter
       );
 });

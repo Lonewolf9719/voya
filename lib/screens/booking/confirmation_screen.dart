@@ -13,6 +13,10 @@ class ConfirmationScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     if (booking == null) {
       return Scaffold(
+        appBar: AppBar(
+          title: const Text('Booking'),
+          leading: const BackButton(),
+        ),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -44,7 +48,7 @@ class ConfirmationScreen extends StatelessWidget {
                       width: 80,
                       height: 80,
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
+                        color: Colors.white.withValues(alpha: 0.2),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(Icons.check_rounded,
@@ -85,16 +89,19 @@ class ConfirmationScreen extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.15),
+                        color: Colors.white.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
-                        children: const [
+                        children: [
                           Icon(Icons.info_outline, color: Colors.white70, size: 18),
                           SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              'Show this ticket at the bus station. Payment is collected on boarding.',
+                              booking!.paymentProvider == null ||
+                                  booking!.paymentProvider == 'cash'
+                              ? 'Show this ticket at the bus station. Payment is collected on boarding.'
+                              : 'Your seat is reserved. Payment via ${_paymentLabel(booking!.paymentProvider)}${booking!.paymentPhone != null && booking!.paymentPhone!.isNotEmpty ? ' to ${booking!.paymentPhone}' : ''}.',
                               style: TextStyle(color: Colors.white70, fontSize: 12),
                             ),
                           ),
@@ -148,12 +155,12 @@ class _TicketHeader extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(booking.departureTime,
+              Text(booking.departureTime ?? '-',
                   style: const TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
                       color: VoyaTheme.primary)),
-              Text(booking.origin,
+              Text(booking.origin ?? '-',
                   style: const TextStyle(
                       fontSize: 13, color: VoyaTheme.textSecondary)),
             ],
@@ -180,12 +187,12 @@ class _TicketHeader extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(booking.arrivalTime,
+              Text(booking.arrivalTime ?? '-',
                   style: const TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
                       color: VoyaTheme.primary)),
-              Text(booking.destination,
+              Text(booking.destination ?? '-',
                   style: const TextStyle(
                       fontSize: 13, color: VoyaTheme.textSecondary)),
             ],
@@ -202,7 +209,8 @@ class _TicketBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date = DateFormat('EEE, d MMMM yyyy').format(booking.travelDate);
+    final date = DateFormat('EEE, d MMMM yyyy')
+        .format(booking.travelDate ?? DateTime.now());
 
     return Padding(
       padding: const EdgeInsets.all(20),
@@ -230,6 +238,16 @@ class _TicketBody extends StatelessWidget {
                 fontSize: 16,
                 color: VoyaTheme.primary),
           ),
+          const SizedBox(height: 10),
+          _Row(
+            label: 'Payment',
+            value: _paymentLabel(booking.paymentProvider),
+          ),
+          if (booking.paymentPhone != null &&
+              booking.paymentPhone!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _Row(label: 'MoMo No.', value: booking.paymentPhone!),
+          ],
         ],
       ),
     );
@@ -267,7 +285,7 @@ class _TicketFooter extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: VoyaTheme.success.withOpacity(0.1),
+              color: VoyaTheme.success.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
@@ -309,6 +327,19 @@ class _Row extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+String _paymentLabel(String? provider) {
+  switch (provider) {
+    case 'mtn_momo':
+      return 'MTN Mobile Money';
+    case 'airtel_money':
+      return 'Airtel Money';
+    case 'zamtel_kwacha':
+      return 'Zamtel Kwacha';
+    default:
+      return 'Pay at Station';
   }
 }
 
