@@ -96,7 +96,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 16),
             ...List.generate(
-              6,
+              5,
               (i) => ListTile(
                 title: Text(l10n.passengerCount(i + 1)),
                 trailing: _passengers == i + 1
@@ -247,6 +247,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             label: Text(l10n.searchBuses),
                           ),
                         ),
+                        if (_recentSearches.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text('Recent searches',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 13)),
+                          ),
+                          const SizedBox(height: 8),
+                          for (final search in _recentSearches.take(3))
+                            ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                  '${search['origin']} → ${search['destination']}'),
+                              onTap: () {
+                                setState(() {
+                                  _origin = search['origin'] as String?;
+                                  _destination = search['destination'] as String?;
+                                });
+                              },
+                            ),
+                        ],
                       ],
                     ),
                   ),

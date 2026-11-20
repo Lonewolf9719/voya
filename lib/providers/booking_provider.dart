@@ -15,10 +15,31 @@ final passengerCountProvider = StateProvider<int>((ref) => 1);
 // Selected seat numbers (integer seat numbers, e.g. [1, 3, 5])
 final selectedSeatsProvider = StateProvider<List<int>>((ref) => []);
 
-// Booked seat numbers for a given schedule (for the seat picker UI)
-final bookedSeatsProvider =
-    FutureProvider.autoDispose.family<List<int>, String>((ref, scheduleId) async {
-  return ref.read(bookingServiceProvider).getBookedSeats(scheduleId);
+class SeatMapQuery {
+  final String scheduleId;
+  final DateTime travelDate;
+  const SeatMapQuery({required this.scheduleId, required this.travelDate});
+
+  @override
+  bool operator ==(Object other) =>
+      other is SeatMapQuery &&
+      other.scheduleId == scheduleId &&
+      other.travelDate.year == travelDate.year &&
+      other.travelDate.month == travelDate.month &&
+      other.travelDate.day == travelDate.day;
+
+  @override
+  int get hashCode =>
+      Object.hash(scheduleId, travelDate.year, travelDate.month, travelDate.day);
+}
+
+/// Booked seat numbers for a schedule on a travel date.
+final bookedSeatsProvider = FutureProvider.autoDispose
+    .family<List<int>, SeatMapQuery>((ref, query) async {
+  return ref.read(bookingServiceProvider).getBookedSeats(
+        scheduleId: query.scheduleId,
+        travelDate: query.travelDate,
+      );
 });
 
 // My bookings list

@@ -6,6 +6,12 @@ class BookingService {
   final _sb = Supabase.instance.client;
   final _cache = CacheService.instance;
 
+  static const _columns =
+      'id, user_id, bus_id, operator_id, reference, passengers, seat_number, '
+      'bus_price, payment_provider, payment_phone, payment_transaction_id, '
+      'status, booked_at, travel_date, departure_id, bus_operator, bus_origin, '
+      'bus_destination, bus_departure_time, bus_arrival_time, bus_duration';
+
   Future<Booking> createBooking({
     required String scheduleId,
     required DateTime travelDate,
@@ -13,25 +19,19 @@ class BookingService {
     required String paymentProvider,
     String paymentPhone = '',
   }) async {
-    final reference = _generateReference();
     final dateStr = travelDate.toIso8601String().split('T').first;
-    final passengersJson = passengers.map((p) => p.toMap()).toList();
-
     final result = await _sb.rpc('create_booking', params: {
       '_schedule_id': scheduleId,
       '_travel_date': dateStr,
-      '_reference': reference,
-      '_passengers': passengersJson,
+      '_passengers': passengers.map((p) => p.toMap()).toList(),
       '_payment_provider': paymentProvider,
+      '_payment_phone': paymentPhone,
     });
 
-    // Result may be the booking row directly or wrapped in a list
     final map = result is Map<String, dynamic>
         ? result
-        : (result as List<dynamic>).first as Map<String, dynamic>;
-
+        : Map<String, dynamic>.from((result as List).first as Map);
     final booking = Booking.fromMap(map);
-    // Cache immediately so the ticket is viewable offline right away
     await _cache.cacheBooking(booking);
     return booking;
   }
@@ -43,19 +43,14 @@ class BookingService {
     try {
       final rows = await _sb
           .from('bookings')
-          .select(
-              '*, bus_schedules(origin, destination, departure_time, arrival_time), operators(name)')
+          .select(_columns)
           .eq('user_id', uid)
           .order('booked_at', ascending: false) as List<dynamic>;
-
       final bookings =
           rows.map((r) => Booking.fromMap(r as Map<String, dynamic>)).toList();
-
-      // Update local cache with fresh data
       await _cache.cacheBookings(bookings);
       return bookings;
     } catch (_) {
-      // Offline or error — serve from local cache
       return _cache.getCachedBookings(uid);
     }
   }
@@ -64,8 +59,7 @@ class BookingService {
     try {
       final data = await _sb
           .from('bookings')
-          .select(
-              '*, bus_schedules(origin, destination, departure_time, arrival_time), operators(name)')
+          .select(_columns)
           .eq('id', id)
           .maybeSingle();
       if (data == null) return null;
@@ -73,7 +67,6 @@ class BookingService {
       await _cache.cacheBooking(booking);
       return booking;
     } catch (_) {
-      // Offline — serve cached ticket (critical for QR scanning)
       return _cache.getCachedBooking(id);
     }
   }
@@ -81,8 +74,7 @@ class BookingService {
   Future<Booking?> getBookingByReference(String ref) async {
     final data = await _sb
         .from('bookings')
-        .select(
-            '*, bus_schedules(origin, destination, departure_time, arrival_time), operators(name)')
+        .select(_columns)
         .eq('reference', ref)
         .maybeSingle();
     if (data == null) return null;
@@ -95,36 +87,36 @@ class BookingService {
     });
     final map = result is Map<String, dynamic>
         ? result
-        : (result as List<dynamic>).first as Map<String, dynamic>;
+        : Map<String, dynamic>.from((result as List).first as Map);
     final booking = Booking.fromMap(map);
     await _cache.cacheBooking(booking);
     return booking;
   }
 
-  // Returns integer seat numbers already booked for a schedule
-  Future<List<int>> getBookedSeats(String scheduleId) async {
-    final rows = await _sb
-        .from('bookings')
-        .select('passengers')
-        .eq('bus_id', scheduleId)
-        .inFilter('status', ['Confirmed', 'Checked-in']) as List<dynamic>;
-
+  /// Seat numbers already taken for this schedule on this date.
+  /// Throws when the server cannot be reached so the UI does not show
+  /// every seat as free.
+  Future<List<int>> getBookedSeats({
+    required String scheduleId,
+    required DateTime travelDate,
+  }) async {
+    final dateStr = travelDate.toIso8601String().split('T').first;
+    final res = await _sb.rpc('booked_seats', params: {
+      '_schedule_id': scheduleId,
+      '_travel_date': dateStr,
+    });
+    if (res is! List) {
+      throw Exception('Could not load the seat map');
+    }
     final seats = <int>[];
-    for (final row in rows) {
-      final pax = (row as Map<String, dynamic>)['passengers'];
-      if (pax is List) {
-        for (final p in pax) {
-          final seatStr =
-              (p as Map<String, dynamic>)['seatNumber'] as String?;
-          final seatNum = seatStr != null ? int.tryParse(seatStr) : null;
-          if (seatNum != null) seats.add(seatNum);
-        }
-      }
+    for (final item in res) {
+      final label = item is Map ? '${item.values.first}' : '$item';
+      final seat = int.tryParse(label.trim());
+      if (seat != null) seats.add(seat);
     }
     return seats;
   }
 
-  // Operator: get bookings for schedules belonging to this operator
   Future<List<Booking>> getOperatorBookings({
     String? operatorId,
     String? statusFilter,
@@ -133,75 +125,49 @@ class BookingService {
     int limit = 50,
     int offset = 0,
   }) async {
-    // Start with select — returns PostgrestFilterBuilder
-    var query = _sb.from('bookings').select(
-        '*, bus_schedules(origin, destination, departure_time, arrival_time)');
-
+    var query = _sb.from('bookings').select(_columns);
     if (operatorId != null) query = query.eq('operator_id', operatorId);
     if (statusFilter != null) query = query.eq('status', statusFilter);
     if (scheduleId != null) query = query.eq('bus_id', scheduleId);
+    if (travelDate != null) {
+      query = query.eq(
+          'travel_date', travelDate.toIso8601String().split('T').first);
+    }
 
     final rows = await query
         .order('booked_at', ascending: false)
         .range(offset, offset + limit - 1) as List<dynamic>;
-
     return rows
         .map((r) => Booking.fromMap(r as Map<String, dynamic>))
         .toList();
   }
 
-  // Check in a passenger (operator/conductor)
   Future<Booking?> checkInBooking(String bookingId) async {
-    final data = await _sb
-        .from('bookings')
-        .update({'status': 'Checked-in'})
-        .eq('id', bookingId)
-        .select(
-            '*, bus_schedules(origin, destination, departure_time, arrival_time)')
-        .maybeSingle();
-    if (data == null) return null;
-    return Booking.fromMap(data);
+    final result = await _sb.rpc('check_in_booking', params: {
+      '_booking_id': bookingId,
+    });
+    if (result == null) return null;
+    final map = result is Map<String, dynamic>
+        ? result
+        : Map<String, dynamic>.from(result as Map);
+    return Booking.fromMap(map);
   }
 
+  /// Asks the server to start mobile money. The amount is priced from
+  /// bookings.bus_price and is not sent by the client.
   Future<Map<String, dynamic>> initiatePayment({
     required String bookingId,
-    required double amount,
-    required String paymentProvider,
-    required String paymentPhone,
   }) async {
-    final network = _toElicateNetwork(paymentProvider);
     final response = await _sb.functions.invoke(
       'initiate-payment',
-      body: {
-        'booking_id': bookingId,
-        'amount': amount,
-        'phone': paymentPhone,
-        'network': network,
-      },
+      body: {'booking_id': bookingId},
     );
-    if (response.data == null) {
-      throw Exception('Payment initiation failed (status ${response.status})');
+    final data = response.data;
+    if (response.status != 200 || data is! Map) {
+      final message = data is Map ? data['error']?.toString() : null;
+      throw Exception(message ??
+          'Payment initiation failed (status ${response.status})');
     }
-    return response.data as Map<String, dynamic>;
-  }
-
-  String _toElicateNetwork(String provider) {
-    switch (provider) {
-      case 'mtn_momo':
-        return 'MTN';
-      case 'airtel_money':
-        return 'AIRTEL';
-      case 'zamtel_kwacha':
-        return 'ZAMTEL';
-      default:
-        return 'MTN';
-    }
-  }
-
-  String _generateReference() {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    final rand = DateTime.now().millisecondsSinceEpoch;
-    return List.generate(7, (i) => chars[(rand >> (i * 4)) % chars.length])
-        .join();
+    return Map<String, dynamic>.from(data);
   }
 }

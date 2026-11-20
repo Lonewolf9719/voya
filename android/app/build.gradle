@@ -6,19 +6,36 @@ plugins {
     id "com.google.gms.google-services"
 }
 
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('key.properties')
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
 android {
     namespace = "com.lonewolf.busbud"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = "30.0.16248370"
+    ndkVersion = flutter.ndkVersion
 
     compileOptions {
         coreLibraryDesugaringEnabled true
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_1_8
+        jvmTarget = JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                keyAlias = keystoreProperties['keyAlias']
+                keyPassword = keystoreProperties['keyPassword']
+                storeFile = keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null
+                storePassword = keystoreProperties['storePassword']
+            }
+        }
     }
 
     defaultConfig {
@@ -32,9 +49,30 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.debug
+            // Play Store builds must be signed with android/key.properties.
+            // Debug and flutter run keep the debug keystore, so a demo APK
+            // is still: flutter build apk --debug
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.release
+            }
             minifyEnabled = false
             shrinkResources = false
+        }
+    }
+}
+
+tasks.configureEach { task ->
+    def name = task.name.toLowerCase()
+    def releaseArtifact = name.contains('release') && (
+        name.contains('assemble') || name.contains('bundle') || name.contains('package')
+    )
+    if (releaseArtifact && !keystorePropertiesFile.exists()) {
+        task.doFirst {
+            throw new GradleException(
+                'Release signing requires android/key.properties. ' +
+                'Copy android/key.properties.example and set storeFile to the keystore. ' +
+                'A debug demo APK still builds with the debug key: flutter build apk --debug'
+            )
         }
     }
 }

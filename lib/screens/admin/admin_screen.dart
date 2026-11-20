@@ -213,13 +213,13 @@ class _OverviewTab extends ConsumerWidget {
                     style:
                         TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 12),
-                Card(
+                const Card(
                   child: Column(
                     children: [
                       _InfoRow(label: 'App', value: 'Voya 1.0.0'),
-                      const Divider(height: 1, indent: 16),
+                      Divider(height: 1, indent: 16),
                       _InfoRow(label: 'Backend', value: 'Supabase (Cape Town)'),
-                      const Divider(height: 1, indent: 16),
+                      Divider(height: 1, indent: 16),
                       _InfoRow(label: 'Status', value: '● Live'),
                     ],
                   ),
@@ -439,9 +439,19 @@ class _UserCard extends StatelessWidget {
             PopupMenuButton<String>(
               initialValue: role,
               onSelected: (newRole) async {
-                await AuthService()
-                    .updateUserRole(user['id'] as String, newRole);
-                ref.invalidate(allUsersProvider);
+                try {
+                  await AuthService().updateUserRole(
+                    user['user_id'] as String,
+                    newRole,
+                  );
+                  ref.invalidate(allUsersProvider);
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Could not change role: $e')),
+                    );
+                  }
+                }
               },
               itemBuilder: (ctx) => const [
                 PopupMenuItem(value: 'passenger', child: Text('Passenger')),
@@ -585,13 +595,21 @@ class _OperatorCard extends StatelessWidget {
                 ),
                 Switch(
                   value: isActive,
-                  activeColor: VoyaTheme.primary,
+                  activeThumbColor: VoyaTheme.primary,
                   onChanged: (val) async {
-                    await AdminService().setOperatorActive(
-                      operator['id'] as String,
-                      active: val,
-                    );
-                    ref.invalidate(allOperatorsAdminProvider);
+                    try {
+                      await AdminService().setOperatorActive(
+                        operator['id'] as String,
+                        active: val,
+                      );
+                      ref.invalidate(allOperatorsAdminProvider);
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Could not update operator: $e')),
+                        );
+                      }
+                    }
                   },
                 ),
               ],

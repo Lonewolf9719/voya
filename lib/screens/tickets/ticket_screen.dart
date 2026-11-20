@@ -132,7 +132,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                         ),
                         pw.Text(
                           'Intercity Bus Ticket',
-                          style: pw.TextStyle(
+                          style: const pw.TextStyle(
                             fontSize: 12,
                             color: PdfColors.grey600,
                           ),
@@ -152,7 +152,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                         children: [
                           pw.Text(
                             'BOOKING REF',
-                            style: pw.TextStyle(
+                            style: const pw.TextStyle(
                               fontSize: 8,
                               color: PdfColors.grey600,
                               letterSpacing: 1.5,
@@ -194,7 +194,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                         ),
                         pw.Text(
                           b.origin ?? '-',
-                          style: pw.TextStyle(
+                          style: const pw.TextStyle(
                             fontSize: 14,
                             color: PdfColors.grey700,
                           ),
@@ -203,7 +203,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                     ),
                     pw.Text(
                       '→',
-                      style: pw.TextStyle(
+                      style: const pw.TextStyle(
                         fontSize: 24,
                         color: PdfColors.grey500,
                       ),
@@ -221,7 +221,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                         ),
                         pw.Text(
                           b.destination ?? '-',
-                          style: pw.TextStyle(
+                          style: const pw.TextStyle(
                             fontSize: 14,
                             color: PdfColors.grey700,
                           ),
@@ -256,7 +256,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                 // ── Passengers ─────────────────────────────────────────
                 pw.Text(
                   'PASSENGERS',
-                  style: pw.TextStyle(
+                  style: const pw.TextStyle(
                     fontSize: 11,
                     fontWeight: pw.FontWeight.bold,
                     color: PdfColors.grey600,
@@ -302,7 +302,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                   children: [
                     pw.Text(
                       'Total Amount',
-                      style: pw.TextStyle(
+                      style: const pw.TextStyle(
                         fontSize: 14,
                         fontWeight: pw.FontWeight.bold,
                       ),
@@ -363,7 +363,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
             style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 11)),
         pw.Text(value,
             style:
-                pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
+                const pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
       ],
     );
   }
@@ -373,7 +373,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
       padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: pw.Text(
         text,
-        style: pw.TextStyle(
+        style: const pw.TextStyle(
           fontSize: 10,
           fontWeight: pw.FontWeight.bold,
         ),
@@ -433,7 +433,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
         child: Column(
           children: [
             // Status banner
-            if (b.status == 'cancelled')
+            if (b.status == 'Cancelled')
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),

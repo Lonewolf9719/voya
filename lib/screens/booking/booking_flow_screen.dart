@@ -7,6 +7,7 @@ import '../../models/departure.dart';
 import '../../providers/booking_provider.dart';
 import '../../services/booking_service.dart';
 import '../../widgets/voya_button.dart';
+import '../../widgets/voya_empty_state.dart';
 import '../../widgets/voya_text_field.dart';
 
 // ── Payment method definitions ─────────────────────────────────────────────
@@ -278,10 +279,25 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
         paymentProvider: _paymentProvider,
         paymentPhone: _paymentPhoneCtrl.text.trim(),
       );
-      if (mounted) {
-        ref.read(myBookingsProvider.notifier).refresh();
+      if (!mounted) return;
+      ref.read(myBookingsProvider.notifier).refresh();
+      if (!method.requiresPhone) {
         context.go('/booking/confirmation', extra: booking);
+        return;
       }
+      try {
+        await BookingService().initiatePayment(bookingId: booking.id);
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('$e'),
+              backgroundColor: VoyaTheme.error,
+            ),
+          );
+        }
+      }
+      if (mounted) context.go('/payment-pending', extra: booking);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -313,7 +329,10 @@ class _SeatSelectionStep extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final bookedAsync = ref.watch(bookedSeatsProvider(departure.scheduleId));
+    final bookedAsync = ref.watch(bookedSeatsProvider(SeatMapQuery(
+      scheduleId: departure.scheduleId,
+      travelDate: departure.travelDate,
+    )));
     final totalSeats = departure.totalSeats;
 
     return SingleChildScrollView(
@@ -341,12 +360,12 @@ class _SeatSelectionStep extends ConsumerWidget {
           bookedAsync.when(
             loading: () =>
                 const Center(child: CircularProgressIndicator()),
-            error: (_, __) => _SeatGrid(
-              totalSeats: totalSeats,
-              bookedSeats: const [],
-              selectedSeats: selectedSeats,
-              count: count,
-              onChanged: onSeatsChanged,
+            error: (e, _) => VoyaErrorState(
+              message: 'Could not load the seat map. $e',
+              onRetry: () => ref.invalidate(bookedSeatsProvider(SeatMapQuery(
+                scheduleId: departure.scheduleId,
+                travelDate: departure.travelDate,
+              ))),
             ),
             data: (booked) => _SeatGrid(
               totalSeats: totalSeats,

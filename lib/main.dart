@@ -1,25 +1,38 @@
 import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/constants.dart';
+import 'core/locale_policy.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'l10n/app_localizations.dart';
 import 'providers/auth_provider.dart';
 import 'providers/booking_provider.dart';
-import 'providers/locale_provider.dart';
-import 'services/cache_service.dart';
 import 'services/notification_service.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  if (!kIsWeb) await Firebase.initializeApp();
+  if (_isMobile) await Firebase.initializeApp();
+}
+
+bool get _isMobile {
+  if (kIsWeb) return false;
+  return defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+}
+
+bool get _isDesktop {
+  if (kIsWeb) return false;
+  return defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux ||
+      defaultTargetPlatform == TargetPlatform.macOS;
 }
 
 Future<void> main() async {
@@ -27,17 +40,30 @@ Future<void> main() async {
 
   await Supabase.initialize(
     url: AppConstants.supabaseUrl,
-    anonKey: AppConstants.supabaseAnonKey,
+    publishableKey: AppConstants.supabaseAnonKey,
   );
 
-  if (!kIsWeb) {
-    await Firebase.initializeApp();
-    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-    await NotificationService.initialize();
-    await CacheService.instance.database;
+  if (_isDesktop) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
   }
 
   runApp(const ProviderScope(child: VoyaApp()));
+
+  // Push setup needs a network and must not block a cold start.
+  if (_isMobile) {
+    unawaited(_startMobileServices());
+  }
+}
+
+Future<void> _startMobileServices() async {
+  try {
+    await Firebase.initializeApp();
+    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+    await NotificationService.initialize();
+  } catch (e, st) {
+    debugPrint('Push setup failed: $e\n$st');
+  }
 }
 
 class VoyaApp extends ConsumerStatefulWidget {
@@ -74,20 +100,14 @@ class _VoyaAppState extends ConsumerState<VoyaApp> {
 
   @override
   Widget build(BuildContext context) {
-    final locale = ref.watch(localeProvider).valueOrNull;
     return MaterialApp.router(
       title: 'Voya',
       theme: VoyaTheme.light,
       routerConfig: _router,
       debugShowCheckedModeBanner: false,
-      locale: locale,
-      supportedLocales: const [
-        Locale('en'),
-        Locale('bem'),
-        Locale('ny'),
-        Locale('toi'),
-        Locale('loz'),
-      ],
+      // Always English. A saved bem/ny/toi/loz tag must not reach MaterialApp.
+      locale: resolveAppLocale(null),
+      supportedLocales: const [Locale('en')],
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,

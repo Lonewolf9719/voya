@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 
 interface Profile {
   id: string
+  user_id: string
   full_name: string | null
   email: string | null
   phone: string | null
@@ -38,9 +39,16 @@ function UserCard({ user, onRoleChange }: { user: Profile; onRoleChange: (id: st
   async function handleRole(e: React.ChangeEvent<HTMLSelectElement>) {
     const newRole = e.target.value
     setSaving(true)
-    await supabase.from('profiles').update({ role: newRole }).eq('id', user.id)
-    onRoleChange(user.id, newRole)
+    const { error } = await supabase.rpc('set_user_role', {
+      _user_id: user.user_id,
+      _role: newRole,
+    })
     setSaving(false)
+    if (error) {
+      window.alert(error.message)
+      return
+    }
+    onRoleChange(user.id, newRole)
   }
 
   return (
@@ -93,7 +101,7 @@ export default function Users() {
     try {
       const { data, error: err } = await supabase
         .from('profiles')
-        .select('id, full_name, email, phone, role, created_at')
+        .select('id, user_id, full_name, email, phone, role, created_at')
         .order('created_at', { ascending: false })
         .limit(200)
       if (err) throw err

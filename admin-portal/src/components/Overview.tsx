@@ -66,30 +66,18 @@ export default function Overview() {
     setLoading(true)
     setError(null)
     try {
-      const [bookingsRes, usersRes, operatorsRes] = await Promise.all([
-        supabase.from('bookings').select('status, total_amount'),
-        supabase.from('profiles').select('id', { count: 'exact', head: true }),
-        supabase.from('operators').select('id', { count: 'exact', head: true }),
-      ])
-
-      if (bookingsRes.error) throw bookingsRes.error
-      if (usersRes.error) throw usersRes.error
-      if (operatorsRes.error) throw operatorsRes.error
-
-      const bookings = bookingsRes.data ?? []
-      const totalRevenue = bookings
-        .filter(b => b.status === 'confirmed' || b.status === 'completed')
-        .reduce((sum, b) => sum + (b.total_amount ?? 0), 0)
-
+      const { data, error: err } = await supabase.rpc('get_admin_stats')
+      if (err) throw err
+      const statsRow = (data ?? {}) as Record<string, number>
       setStats({
-        totalBookings: bookings.length,
-        totalRevenue,
-        totalUsers: usersRes.count ?? 0,
-        totalOperators: operatorsRes.count ?? 0,
-        pendingBookings: bookings.filter(b => b.status === 'pending').length,
-        confirmedBookings: bookings.filter(b => b.status === 'confirmed').length,
-        cancelledBookings: bookings.filter(b => b.status === 'cancelled').length,
-        completedBookings: bookings.filter(b => b.status === 'completed').length,
+        totalBookings: statsRow.totalBookings ?? 0,
+        totalRevenue: statsRow.totalRevenue ?? 0,
+        totalUsers: statsRow.totalUsers ?? 0,
+        totalOperators: statsRow.totalOperators ?? 0,
+        pendingBookings: statsRow.pendingBookings ?? 0,
+        confirmedBookings: statsRow.confirmedBookings ?? 0,
+        cancelledBookings: statsRow.cancelledBookings ?? 0,
+        completedBookings: statsRow.completedBookings ?? 0,
       })
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Failed to load stats')
