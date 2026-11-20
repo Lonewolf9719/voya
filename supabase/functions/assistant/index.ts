@@ -3,25 +3,44 @@
 // The assistant never uses the service role and never confirms a payment.
 //
 // Env:
-//   ASSISTANT_API_KEY   required, otherwise 503
+//   ASSISTANT_API_KEY   required, otherwise 503 not_configured
 //   ASSISTANT_BASE_URL  optional, default https://api.x.ai/v1
 //   ASSISTANT_MODEL     optional, default grok-4
 //   SUPABASE_URL, SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY)
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
+const corsHeaders: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   })
 
-const UNAVAILABLE = {
-  error: "The travel assistant isn't available right now. Please try again later.",
+const COPY = {
+  not_configured:
+    "Jarvis isn't set up yet. An administrator needs to add the assistant API key, then try again.",
+  not_ready: "Jarvis isn't ready yet. Please try again later.",
+  rate_limited: 'You have reached the Jarvis limit for this hour. Please try again later.',
+  unauthorized: 'Sign in to use Jarvis.',
+  unavailable: 'Jarvis is unavailable right now. Please try again later.',
+  bad_request: 'Send a message to Jarvis.',
+  empty: 'Jarvis does not have a reply for that. Ask about a route, a seat, or a booking.',
+  withCards: 'Here is what Jarvis found.',
+  tooLong: 'I found some results, but this conversation got too long. Please ask a shorter question.',
 }
 
+const fail = (code: keyof typeof COPY, status: number, extra?: Record<string, unknown>) =>
+  json({ error: COPY[code], code, ...extra }, status)
+
 const SYSTEM_PROMPT = `You are Jarvis, VOYA's travel assistant for intercity buses in Zambia.
-Speak English. Help the signed-in user search routes, check seats, understand their bookings, and explain fares and cancellation.
+Reply in English only, even when the user writes in another language. Do not use Bemba, Nyanja, Tonga, or Lozi.
+Help the signed-in user search routes, check seats, understand their bookings, and explain fares and cancellation.
 Rules:
 - Use tools for schedules, seats, bookings, and admin stats. Never invent a departure, price, or seat.
 - Fare is the schedule price per seat in Zambian kwacha (ZMW). The total is that price times the number of passengers. You do not charge anyone.
@@ -29,7 +48,8 @@ Rules:
 - To start a booking, call prepare_booking. That only gives the app a link to the booking screen. The user chooses seats and pays there.
 - Cancellation: a passenger can cancel a Pending Payment, Confirmed, or Payment Failed booking before they travel. Checked-in, Completed, and already Cancelled bookings stay as they are. Cancelling frees the seat.
 - Pay-at-station bookings are Confirmed and are paid to the operator, not in the app.
-- If a tool returns an error, say so plainly. Do not guess.
+- Booking tools omit passenger names, NRC or passport numbers, and phone numbers. Do not ask for them, repeat them, or guess them. Talk about the booking reference, route, status, and seat labels.
+- If a tool returns an error or an empty list, say so plainly. Do not guess.
 - Stay on VOYA travel help. Refuse requests that are not about this user's bus travel.`
 
 type Card = Record<string, unknown>
@@ -74,7 +94,8 @@ const userTools: Tool[] = [
     type: 'function',
     function: {
       name: 'my_bookings',
-      description: 'List the signed-in user bookings and their statuses.',
+      description:
+        'List the signed-in user bookings and their statuses. Results include seat labels and a passenger count, never names or ID numbers.',
       parameters: { type: 'object', properties: {} },
     },
   },
@@ -104,11 +125,127 @@ const adminTool: Tool = {
   },
 }
 
+const STAT_KEYS = [
+  'totalUsers',
+  'totalBookings',
+  'confirmedBookings',
+  'cancelledBookings',
+  'completedBookings',
+  'pendingBookings',
+  'paymentFailedBookings',
+  'totalRevenue',
+  'activeOperators',
+  'totalOperators',
+  'activeRoutes',
+] as const
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
+function passengerList(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value)
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  }
+  return []
+}
+
+function seatLabels(passengers: unknown): string[] {
+  const list = passengerList(passengers)
+  const seats: string[] = []
+  for (const passenger of list) {
+    const row = asRecord(passenger)
+    if (!row) continue
+    const seat = row.seatNumber ?? row.seat_number
+    if (seat == null) continue
+    const label = String(seat).trim()
+    if (label) seats.push(label)
+  }
+  return seats
+}
+
+// Allowlist. Names, NRC/passport numbers, and phones never reach the model or the chat cards.
+function publicBooking(row: Card): Card {
+  const passengers = passengerList(row.passengers)
+  const seats = seatLabels(passengers)
+  const count = passengers.length
+  return {
+    id: row.id,
+    reference: row.reference,
+    status: row.status,
+    bus_origin: row.bus_origin,
+    bus_destination: row.bus_destination,
+    bus_departure_time: row.bus_departure_time,
+    bus_price: row.bus_price,
+    travel_date: row.travel_date,
+    payment_provider: row.payment_provider,
+    passenger_count: count,
+    seats,
+  }
+}
+
+function publicStats(data: unknown): Card {
+  const source = asRecord(data) ?? {}
+  const card: Card = { type: 'stats' }
+  for (const key of STAT_KEYS) {
+    if (source[key] != null) card[key] = source[key]
+  }
+  return card
+}
+
+function toolContent(result: unknown): string {
+  const text = JSON.stringify(result)
+  if (text.length <= 8000) return text
+  return JSON.stringify({
+    error: 'The tool result was too large. Ask about one date or one booking.',
+  })
+}
+
+function parseArgs(raw: unknown): Record<string, unknown> {
+  if (typeof raw === 'string') {
+    try {
+      return asRecord(JSON.parse(raw)) ?? {}
+    } catch {
+      return {}
+    }
+  }
+  return asRecord(raw) ?? {}
+}
+
+function readQuota(data: unknown): { allowed: boolean; limit: number; count: number } | null {
+  let value = data
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value)
+    } catch {
+      return null
+    }
+  }
+  const row = asRecord(value)
+  if (!row) return null
+  const limit = Number(row.limit ?? 30)
+  const count = Number(row.count ?? 0)
+  if (!Number.isFinite(limit) || !Number.isFinite(count)) return null
+  return { allowed: row.allowed !== false, limit, count }
+}
+
+function rateLimit(limit: number, count: number) {
+  return { limit, remaining: Math.max(0, limit - count) }
+}
+
 async function callTool(
   supabase: SupabaseClient,
   name: string,
   args: Record<string, unknown>,
   cards: Card[],
+  isAdmin: boolean,
 ): Promise<unknown> {
   if (name === 'search_routes') {
     const { data, error } = await supabase.rpc('search_departures', {
@@ -118,10 +255,14 @@ async function callTool(
     })
     if (error) return { error: error.message }
     const rows = (data ?? []) as Card[]
-    for (const row of rows.slice(0, 6)) {
-      cards.push({ type: 'departure', ...row })
+    const shown = rows.slice(0, 6)
+    for (const row of shown) cards.push({ type: 'departure', ...row })
+    return {
+      count: rows.length,
+      departures: shown,
+      ...(shown.length === 0 ? { message: 'No departures match that search.' } : {}),
+      ...(rows.length > shown.length ? { note: `Showing ${shown.length} of ${rows.length}.` } : {}),
     }
-    return rows
   }
 
   if (name === 'seat_availability') {
@@ -130,7 +271,12 @@ async function callTool(
       _travel_date: args.travel_date,
     })
     if (error) return { error: error.message }
-    return { taken: data ?? [] }
+    const taken = (data ?? []) as unknown[]
+    return {
+      taken,
+      count: taken.length,
+      ...(taken.length === 0 ? { message: 'No seats are taken for that departure.' } : {}),
+    }
   }
 
   if (name === 'my_bookings') {
@@ -139,14 +285,20 @@ async function callTool(
     if (!uid) return { error: 'Not signed in' }
     const { data, error } = await supabase
       .from('bookings')
-      .select('id, reference, status, bus_origin, bus_destination, bus_departure_time, bus_price, travel_date, payment_provider, passengers')
+      .select(
+        'id, reference, status, bus_origin, bus_destination, bus_departure_time, bus_price, travel_date, payment_provider, passengers',
+      )
       .eq('user_id', uid)
       .order('booked_at', { ascending: false })
       .limit(8)
     if (error) return { error: error.message }
-    const rows = (data ?? []) as Card[]
-    for (const row of rows) cards.push({ type: 'booking', ...row })
-    return rows
+    const bookings = ((data ?? []) as Card[]).map(publicBooking)
+    for (const row of bookings) cards.push({ type: 'booking', ...row })
+    return {
+      count: bookings.length,
+      bookings,
+      ...(bookings.length === 0 ? { message: 'This user has no bookings.' } : {}),
+    }
   }
 
   if (name === 'prepare_booking') {
@@ -167,45 +319,43 @@ async function callTool(
   }
 
   if (name === 'platform_stats') {
+    if (!isAdmin) return { error: 'That is only available to an administrator.' }
     const { data, error } = await supabase.rpc('get_admin_stats')
     if (error) return { error: error.message }
-    return data
+    const card = publicStats(data)
+    cards.push(card)
+    return card
   }
 
   return { error: 'Unknown tool' }
 }
 
 Deno.serve(async (req) => {
-  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders })
+  }
+  if (req.method !== 'POST') return fail('bad_request', 405)
 
   const apiKey = Deno.env.get('ASSISTANT_API_KEY') ?? ''
-  if (!apiKey) return json(UNAVAILABLE, 503)
+  if (!apiKey) return fail('not_configured', 503)
 
   const authHeader = req.headers.get('Authorization') ?? ''
   if (!authHeader.toLowerCase().startsWith('bearer ')) {
-    return json({ error: 'Unauthorized' }, 401)
+    return fail('unauthorized', 401)
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
     ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY')
     ?? ''
-  if (!supabaseUrl || !anonKey) return json(UNAVAILABLE, 503)
+  if (!supabaseUrl || !anonKey) return fail('unavailable', 503)
 
   const supabase = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false, autoRefreshToken: false },
   })
   const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError || !userData.user) return json({ error: 'Unauthorized' }, 401)
-
-  const { data: quota, error: quotaError } = await supabase.rpc('consume_assistant_quota')
-  if (quotaError) {
-    return json({ error: "The travel assistant isn't ready yet. Please try again later." }, 503)
-  }
-  if (quota && quota.allowed === false) {
-    return json({ error: 'You have reached the assistant limit for this hour. Please try again later.' }, 429)
-  }
+  if (userError || !userData.user) return fail('unauthorized', 401)
 
   const body = await req.json().catch(() => ({}))
   const incoming = Array.isArray(body.messages) ? body.messages : []
@@ -221,7 +371,16 @@ Deno.serve(async (req) => {
     }))
 
   if (history.length === 0 || history[history.length - 1].role !== 'user') {
-    return json({ error: 'Send a message to the assistant.' }, 400)
+    return fail('bad_request', 400)
+  }
+
+  const { data: quota, error: quotaError } = await supabase.rpc('consume_assistant_quota')
+  if (quotaError) return fail('not_ready', 503)
+  const usage = readQuota(quota)
+  if (!usage) return fail('not_ready', 503)
+  const limitInfo = rateLimit(usage.limit, usage.count)
+  if (!usage.allowed) {
+    return fail('rate_limited', 429, { rate_limit: { ...limitInfo, remaining: 0 } })
   }
 
   const { data: profile } = await supabase
@@ -247,46 +406,65 @@ Deno.serve(async (req) => {
   const model = Deno.env.get('ASSISTANT_MODEL') ?? 'grok-4'
 
   for (let step = 0; step < 4; step++) {
-    const response = await fetch(`${base}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ model, messages, tools, tool_choice: 'auto' }),
-    })
+    let response: Response
+    try {
+      response = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ model, messages, tools, tool_choice: 'auto' }),
+        signal: AbortSignal.timeout(25_000),
+      })
+    } catch {
+      console.error('assistant upstream unreachable')
+      return fail('unavailable', 502)
+    }
     if (!response.ok) {
       console.error(`assistant upstream ${response.status}`)
-      return json(UNAVAILABLE, 502)
+      return fail('unavailable', 502)
     }
-    const completion = await response.json()
+    let completion: { choices?: Array<{ message?: Record<string, unknown> }> }
+    try {
+      completion = await response.json()
+    } catch {
+      return fail('unavailable', 502)
+    }
     const choice = completion.choices?.[0]?.message
-    if (!choice) return json(UNAVAILABLE, 502)
+    if (!choice) return fail('unavailable', 502)
 
-    const calls = choice.tool_calls ?? []
+    const calls = Array.isArray(choice.tool_calls) ? choice.tool_calls as Array<Record<string, unknown>> : []
     if (calls.length === 0) {
-      return json({ message: String(choice.content ?? '').trim(), cards })
+      const text = typeof choice.content === 'string' ? choice.content.trim() : ''
+      return json({
+        message: text || (cards.length > 0 ? COPY.withCards : COPY.empty),
+        cards,
+        rate_limit: limitInfo,
+      })
     }
 
-    messages.push(choice)
+    messages.push({
+      role: 'assistant',
+      content: choice.content ?? null,
+      tool_calls: calls,
+    })
     for (const call of calls) {
-      let args: Record<string, unknown> = {}
-      try {
-        args = JSON.parse(call.function?.arguments ?? '{}')
-      } catch {
-        args = {}
-      }
-      const result = await callTool(supabase, call.function?.name ?? '', args, cards)
+      const fn = asRecord(call.function)
+      const result = await callTool(
+        supabase,
+        typeof fn?.name === 'string' ? fn.name : '',
+        parseArgs(fn?.arguments),
+        cards,
+        isAdmin,
+      )
       messages.push({
         role: 'tool',
         tool_call_id: call.id,
-        content: JSON.stringify(result).slice(0, 8000),
+        content: toolContent(result),
       })
     }
   }
 
-  return json({
-    message: 'I found some results, but the conversation got too long. Please ask a shorter question.',
-    cards,
-  })
+  return json({ message: COPY.tooLong, cards, rate_limit: limitInfo })
 })
