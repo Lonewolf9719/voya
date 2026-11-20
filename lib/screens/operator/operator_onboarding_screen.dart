@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
+import '../../core/router_refresh.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/operator_service.dart';
 import '../../widgets/voya_button.dart';
@@ -38,13 +39,9 @@ class _OperatorOnboardingScreenState
   Future<void> _register() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final profile = ref.read(profileNotifierProvider).valueOrNull;
-    if (profile == null) return;
-
     setState(() => _saving = true);
     try {
       await OperatorService().registerOperator(
-        userId: profile.id,
         name: _nameCtrl.text.trim(),
         phone: _phoneCtrl.text.trim(),
         email: _emailCtrl.text.trim(),
@@ -52,13 +49,15 @@ class _OperatorOnboardingScreenState
         description: _descCtrl.text.trim(),
       );
 
-      // Refresh profile so operatorId + role update
       await ref.read(profileNotifierProvider.notifier).refresh();
+      await routerRefresh.refresh();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Operator registered! Welcome to the dashboard.'),
+            content: Text(
+              'Application received. An admin must approve your company before routes go live.',
+            ),
             backgroundColor: VoyaTheme.success,
           ),
         );
@@ -191,7 +190,7 @@ class _OperatorOnboardingScreenState
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'You\'ll be the account owner and can add staff later from the dashboard.',
+                        'Your company stays inactive until an admin approves it. You will be the account owner.',
                         style: TextStyle(
                             fontSize: 12, color: VoyaTheme.textSecondary),
                       ),

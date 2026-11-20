@@ -1,0 +1,14 @@
+# Function gateway settings. Apply with the Supabase CLI. Do not commit secrets.
+project_id = "voya"
+
+[functions.initiate-payment]
+verify_jwt = true
+
+[functions.payment-webhook]
+verify_jwt = false
+
+[functions.send-trip-reminders]
+verify_jwt = false
+
+[functions.assistant]
+verify_jwt = true

@@ -1,0 +1,4 @@
+storePassword=change-me
+keyPassword=change-me
+keyAlias=voya
+storeFile=/absolute/path/to/voya-release.jks

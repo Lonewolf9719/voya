@@ -39,10 +39,3 @@ final searchResultsProvider =
   );
 });
 
-final bookedSeatsProvider =
-    FutureProvider.autoDispose.family<List<String>, Map<String, String?>>((ref, ids) async {
-  return ref.read(searchServiceProvider).getBookedSeats(
-        departureId: ids['departureId'],
-        scheduleId: ids['scheduleId'],
-      );
-});

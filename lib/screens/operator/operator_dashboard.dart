@@ -15,6 +15,12 @@ import '../../widgets/voya_text_field.dart';
 
 // ── Providers ───────────────────────────────────────────────────────────────
 
+final _myOperatorProvider = FutureProvider((ref) async {
+  final profile = ref.watch(profileNotifierProvider).valueOrNull;
+  if (profile == null) return null;
+  return OperatorService().getMyOperator(profile.userId);
+});
+
 final operatorStatsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   final profile = ref.watch(profileNotifierProvider).valueOrNull;
   if (profile?.operatorId == null) return {};
@@ -55,6 +61,7 @@ class _OperatorDashboardState extends ConsumerState<OperatorDashboard>
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(profileNotifierProvider).valueOrNull;
+    final operator = ref.watch(_myOperatorProvider).valueOrNull;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Operator Dashboard'),
@@ -70,12 +77,27 @@ class _OperatorDashboardState extends ConsumerState<OperatorDashboard>
       ),
       body: profile?.operatorId == null
           ? _NoOperatorState()
-          : TabBarView(
-              controller: _tabCtrl,
+          : Column(
               children: [
-                _OverviewTab(),
-                _SchedulesTab(),
-                _OperatorBookingsTab(),
+                if (operator != null && !operator.isActive)
+                  Container(
+                    width: double.infinity,
+                    color: const Color(0xFFFFF7ED),
+                    padding: const EdgeInsets.all(12),
+                    child: const Text(
+                      'Pending approval. Your company is hidden from search until an admin activates it.',
+                    ),
+                  ),
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabCtrl,
+                    children: [
+                      _OverviewTab(),
+                      _SchedulesTab(),
+                      _OperatorBookingsTab(),
+                    ],
+                  ),
+                ),
               ],
             ),
     );
@@ -226,7 +248,7 @@ class _SchedulesTab extends ConsumerWidget {
           onRetry: () => ref.invalidate(operatorSchedulesProvider),
         ),
         data: (schedules) => schedules.isEmpty
-            ? VoyaEmptyState(
+            ? const VoyaEmptyState(
                 icon: Icons.route_rounded,
                 title: 'No routes yet',
                 subtitle: 'Tap + to add your first route.',
@@ -282,8 +304,17 @@ class _ScheduleCard extends StatelessWidget {
                   value: schedule.isActive,
                   activeThumbColor: VoyaTheme.primary,
                   onChanged: (v) async {
-                    await OperatorService().toggleScheduleActive(schedule.id, v);
-                    ref.invalidate(operatorSchedulesProvider);
+                    try {
+                      await OperatorService()
+                          .toggleScheduleActive(schedule.id, v);
+                      ref.invalidate(operatorSchedulesProvider);
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Could not update schedule: $e')),
+                        );
+                      }
+                    }
                   },
                 ),
               ],
@@ -353,17 +384,15 @@ class _AddScheduleSheetState extends ConsumerState<_AddScheduleSheet> {
 
     setState(() => _saving = true);
     try {
-      await OperatorService().createSchedule({
-        'operator_id': profile!.operatorId!,
-        'origin': _origin!,
-        'destination': _destination!,
-        'departure_time': _depTimeCtrl.text,
-        'arrival_time': _arrTimeCtrl.text,
-        'price': double.parse(_priceCtrl.text),
-        'total_seats': int.parse(_seatsCtrl.text),
-        'bus_class': _busClass,
-        'is_active': true,
-      });
+      await OperatorService().createSchedule(
+        origin: _origin!,
+        destination: _destination!,
+        departureTime: _depTimeCtrl.text,
+        arrivalTime: _arrTimeCtrl.text,
+        price: int.parse(_priceCtrl.text),
+        totalSeats: int.parse(_seatsCtrl.text),
+        busClass: _busClass,
+      );
       ref.invalidate(operatorSchedulesProvider);
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -391,7 +420,7 @@ class _AddScheduleSheetState extends ConsumerState<_AddScheduleSheet> {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
-              value: _origin,
+              initialValue: _origin,
               hint: const Text('Origin city'),
               items: AppConstants.zambianCities
                   .map((c) => DropdownMenuItem(value: c, child: Text(c)))
@@ -401,7 +430,7 @@ class _AddScheduleSheetState extends ConsumerState<_AddScheduleSheet> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              value: _destination,
+              initialValue: _destination,
               hint: const Text('Destination city'),
               items: AppConstants.zambianCities
                   .where((c) => c != _origin)
@@ -454,7 +483,7 @@ class _AddScheduleSheetState extends ConsumerState<_AddScheduleSheet> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              value: _busClass,
+              initialValue: _busClass,
               items: const [
                 DropdownMenuItem(value: 'economy', child: Text('Economy')),
                 DropdownMenuItem(value: 'business', child: Text('Business')),
@@ -495,7 +524,7 @@ class _OperatorBookingsTab extends ConsumerWidget {
             children: [
               Expanded(
                 child: DropdownButtonFormField<String?>(
-                  value: filter,
+                  initialValue: filter,
                   items: const [
                     DropdownMenuItem(value: null, child: Text('All Status')),
                     DropdownMenuItem(

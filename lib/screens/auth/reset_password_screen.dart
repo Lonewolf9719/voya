@@ -162,7 +162,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           Center(
             child: TextButton(
               onPressed: () => context.go('/auth/login'),
-              child: Text(
+              child: const Text(
                 'Cancel',
                 style: TextStyle(color: VoyaTheme.textSecondary),
               ),

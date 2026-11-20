@@ -14,8 +14,11 @@ class Passenger {
   factory Passenger.fromMap(Map<String, dynamic> map) {
     return Passenger(
       name: map['name'] as String? ?? '',
-      nrc: map['nrc'] as String? ?? map['nrcNumber'] as String? ?? '',
-      seatNumber: map['seatNumber'] as String? ?? '',
+      nrc: map['nrc'] as String? ??
+          map['idNumber'] as String? ??
+          map['nrcNumber'] as String? ??
+          '',
+      seatNumber: (map['seatNumber'] ?? map['seat_number']) as String? ?? '',
       phone: map['phone'] as String?,
     );
   }
@@ -23,6 +26,7 @@ class Passenger {
   Map<String, dynamic> toMap() => {
     'name': name,
     'nrc': nrc,
+    'idNumber': nrc,
     'seatNumber': seatNumber,
     if (phone != null) 'phone': phone,
   };
@@ -88,26 +92,29 @@ class Booking {
     return Booking(
       id: map['id'] as String,
       userId: map['user_id'] as String,
-      busId: map['bus_id'] as String,
+      busId: (map['bus_id'] ?? map['schedule_id'] ?? '') as String,
       operatorId: map['operator_id'] as String?,
       reference: map['reference'] as String,
       passengers: pax,
       seatNumber: map['seat_number'] as String?,
-      busPrice: (map['bus_price'] as num).toInt(),
+      busPrice: ((map['bus_price'] ?? map['unit_price']) as num?)?.toInt() ?? 0,
       paymentProvider: map['payment_provider'] as String?,
       paymentPhone: map['payment_phone'] as String?,
       paymentTransactionId: map['payment_transaction_id'] as String?,
-      status: map['status'] as String? ?? 'Confirmed',
+      status: map['status'] as String? ?? 'Pending Payment',
       bookedAt: DateTime.parse(map['booked_at'] as String),
       departureId: map['departure_id'] as String?,
       travelDate: map['travel_date'] != null
           ? DateTime.parse(map['travel_date'] as String)
           : null,
-      operatorName: operatorData?['name'] as String?,
-      origin: scheduleData?['origin'] as String?,
-      destination: scheduleData?['destination'] as String?,
-      departureTime: scheduleData?['departure_time'] as String?,
-      arrivalTime: scheduleData?['arrival_time'] as String?,
+      operatorName: operatorData?['name'] as String? ?? map['bus_operator'] as String?,
+      origin: scheduleData?['origin'] as String? ?? map['bus_origin'] as String?,
+      destination: scheduleData?['destination'] as String? ??
+          map['bus_destination'] as String?,
+      departureTime: scheduleData?['departure_time'] as String? ??
+          map['bus_departure_time'] as String?,
+      arrivalTime: scheduleData?['arrival_time'] as String? ??
+          map['bus_arrival_time'] as String?,
     );
   }
 
@@ -132,7 +139,8 @@ class Booking {
   }
 
   bool get isCancellable =>
-      status == 'Confirmed' &&
-      travelDate != null &&
-      travelDate!.isAfter(DateTime.now());
+      (status == 'Confirmed' ||
+          status == 'Pending Payment' ||
+          status == 'Payment Failed') &&
+      (travelDate == null || travelDate!.isAfter(DateTime.now()));
 }

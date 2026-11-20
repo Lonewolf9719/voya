@@ -6,28 +6,30 @@ interface Booking {
   reference: string
   user_id: string
   status: string
-  total_amount: number
+  bus_price: number
+  passengers: unknown[] | null
   booked_at: string
-  bus_schedules: {
-    origin: string
-    destination: string
-    departure_time: string
-  } | null
+  bus_origin: string | null
+  bus_destination: string | null
+  bus_departure_time: string | null
 }
 
 const STATUS_FILTERS = [
-  { value: null,        label: 'All' },
-  { value: 'pending',   label: 'Pending' },
-  { value: 'confirmed', label: 'Confirmed' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'cancelled', label: 'Cancelled' },
+  { value: null, label: 'All' },
+  { value: 'Pending Payment', label: 'Pending' },
+  { value: 'Confirmed', label: 'Confirmed' },
+  { value: 'Completed', label: 'Completed' },
+  { value: 'Cancelled', label: 'Cancelled' },
+  { value: 'Payment Failed', label: 'Failed' },
 ]
 
 const STATUS_COLORS: Record<string, string> = {
-  pending:   '#EAB308',
-  confirmed: '#10B981',
-  completed: '#60A5FA',
-  cancelled: '#EF4444',
+  'Pending Payment': '#EAB308',
+  Confirmed: '#10B981',
+  'Checked-in': '#60A5FA',
+  Completed: '#60A5FA',
+  Cancelled: '#EF4444',
+  'Payment Failed': '#EF4444',
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -55,7 +57,7 @@ export default function Bookings() {
     try {
       let query = supabase
         .from('bookings')
-        .select('id, reference, user_id, status, total_amount, booked_at, bus_schedules(origin, destination, departure_time)')
+        .select('id, reference, user_id, status, bus_price, passengers, booked_at, bus_origin, bus_destination, bus_departure_time')
         .order('booked_at', { ascending: false })
         .limit(150)
 
@@ -74,8 +76,12 @@ export default function Bookings() {
   useEffect(() => { load() }, [load])
 
   async function cancelBooking(id: string) {
-    await supabase.from('bookings').update({ status: 'cancelled' }).eq('id', id)
-    setBookings(prev => prev.map(b => b.id === id ? { ...b, status: 'cancelled' } : b))
+    const { error: err } = await supabase.rpc('admin_cancel_booking', { _booking_id: id })
+    if (err) {
+      setError(err.message)
+      return
+    }
+    setBookings(prev => prev.map(b => b.id === id ? { ...b, status: 'Cancelled' } : b))
   }
 
   const filtered = bookings.filter(b => {
@@ -83,8 +89,8 @@ export default function Bookings() {
     const q = search.toLowerCase()
     return (
       b.reference?.toLowerCase().includes(q) ||
-      b.bus_schedules?.origin?.toLowerCase().includes(q) ||
-      b.bus_schedules?.destination?.toLowerCase().includes(q)
+      b.bus_origin?.toLowerCase().includes(q) ||
+      b.bus_destination?.toLowerCase().includes(q)
     )
   })
 
@@ -154,18 +160,16 @@ export default function Bookings() {
                     <StatusBadge status={b.status} />
                   </div>
                   <p className="text-white text-sm font-semibold truncate">
-                    {b.bus_schedules?.origin ?? '—'} → {b.bus_schedules?.destination ?? '—'}
+                    {b.bus_origin ?? '—'} → {b.bus_destination ?? '—'}
                   </p>
                   <p className="text-[#5A6070] text-xs mt-0.5">
                     {b.booked_at ? new Date(b.booked_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
-                    {b.bus_schedules?.departure_time && (
-                      <> · Departs {new Date(b.bus_schedules.departure_time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}</>
-                    )}
+                    {b.bus_departure_time ? <> · Departs {b.bus_departure_time}</> : null}
                   </p>
                 </div>
                 <div className="text-right flex-shrink-0">
-                  <p className="text-white text-sm font-bold">K{(b.total_amount ?? 0).toLocaleString()}</p>
-                  {b.status !== 'cancelled' && b.status !== 'completed' && (
+                  <p className="text-white text-sm font-bold">K{((b.bus_price ?? 0) * Math.max(b.passengers?.length ?? 1, 1)).toLocaleString()}</p>
+                  {b.status !== 'Cancelled' && b.status !== 'Completed' && (
                     <button
                       onClick={() => cancelBooking(b.id)}
                       className="text-[#EF4444]/60 hover:text-[#EF4444] text-[10px] font-semibold mt-1 transition-colors"

@@ -1,7 +1,15 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/bus_schedule.dart';
 import '../models/departure.dart';
 import 'cache_service.dart';
+
+class SearchException implements Exception {
+  final String message;
+  const SearchException(this.message);
+  @override
+  String toString() => message;
+}
 
 class SearchService {
   final _sb = Supabase.instance.client;
@@ -17,45 +25,42 @@ class SearchService {
   }) async {
     final dateStr = travelDate.toIso8601String().split('T').first;
     try {
-      List<Departure> results;
-
-      try {
-        // Primary: RPC with per-date availability
-        final rows = await _sb.rpc('search_departures', params: {
-          '_origin': origin,
-          '_destination': destination,
-          '_travel_date': dateStr,
-        }) as List<dynamic>;
-        results = rows
-            .map((r) => Departure.fromMap(r as Map<String, dynamic>))
-            .toList();
-      } catch (_) {
-        // Secondary: direct bus_schedules query (no per-date availability)
-        final rows = await _sb
-            .from('bus_schedules')
-            .select('*, operators(name)')
-            .eq('origin', origin)
-            .eq('destination', destination)
-            .eq('is_active', true)
-            .order('departure_time') as List<dynamic>;
-        results = rows
-            .map((r) =>
-                Departure.fromSchedule(r as Map<String, dynamic>, travelDate))
-            .toList();
-      }
-
-      // Cache live results so they are available offline next time
+      final rows = await _sb.rpc('search_departures', params: {
+        '_origin': origin,
+        '_destination': destination,
+        '_travel_date': dateStr,
+      }) as List<dynamic>;
+      final results = rows
+          .map((r) => Departure.fromMap(r as Map<String, dynamic>))
+          .toList();
       if (results.isNotEmpty) {
         await _cache.cacheSchedules(results.map(_departureToSchedule).toList());
       }
       return results;
+    } catch (e) {
+      if (await _isOffline()) {
+        final cached = await _cache.getCachedSchedules(
+          origin: origin,
+          destination: destination,
+        );
+        if (cached.isEmpty) {
+          throw const SearchException(
+            'You are offline and there are no saved buses for this route.',
+          );
+        }
+        return cached.map((s) => _scheduleToDeparture(s, travelDate)).toList();
+      }
+      throw SearchException('Could not search buses. $e');
+    }
+  }
+
+  Future<bool> _isOffline() async {
+    try {
+      final results = await Connectivity().checkConnectivity();
+      return results.isEmpty ||
+          results.every((result) => result == ConnectivityResult.none);
     } catch (_) {
-      // Fully offline — serve cached schedule data for the requested route
-      final cached = await _cache.getCachedSchedules(
-        origin: origin,
-        destination: destination,
-      );
-      return cached.map((s) => _scheduleToDeparture(s, travelDate)).toList();
+      return false;
     }
   }
 
@@ -100,21 +105,16 @@ class SearchService {
   Future<List<String>> getBookedSeats({
     String? departureId,
     String? scheduleId,
+    DateTime? travelDate,
   }) async {
-    try {
-      if (departureId != null) {
-        final res = await _sb.rpc('departure_booked_seats', params: {
-          '_departure_id': departureId,
-        }) as List<dynamic>;
-        return res.cast<String>();
-      } else if (scheduleId != null) {
-        final res = await _sb.rpc('booked_seats', params: {
-          '_schedule_id': scheduleId,
-        }) as List<dynamic>;
-        return res.cast<String>();
-      }
-    } catch (_) {}
-    return [];
+    if (scheduleId == null || travelDate == null) {
+      throw const SearchException('A schedule and travel date are required.');
+    }
+    final res = await _sb.rpc('booked_seats', params: {
+      '_schedule_id': scheduleId,
+      '_travel_date': travelDate.toIso8601String().split('T').first,
+    }) as List<dynamic>;
+    return res.map((seat) => '$seat').toList();
   }
 
   // --- Search history ---

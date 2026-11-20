@@ -102,12 +102,7 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
       _status = 'Pending Payment';
     });
     try {
-      await BookingService().initiatePayment(
-        bookingId: widget.booking.id,
-        amount: widget.booking.totalAmount.toDouble(),
-        paymentProvider: widget.booking.paymentProvider ?? 'mtn_momo',
-        paymentPhone: widget.booking.paymentPhone ?? '',
-      );
+      await BookingService().initiatePayment(bookingId: widget.booking.id);
       // Re-subscribe to Realtime after retry
       if (_channel != null) {
         await Supabase.instance.client.removeChannel(_channel!);
@@ -166,7 +161,7 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
                       ],
                     ),
                   );
-                  if (leave == true && mounted) context.go('/bookings');
+                  if (leave == true && context.mounted) context.go('/bookings');
                 },
               ),
       ),
@@ -258,7 +253,7 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
                       children: [
                         Text(
                           widget.booking.bookingReference,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 18,
                             fontWeight: FontWeight.bold,

@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/user_profile.dart';
+import 'cache_service.dart';
+import 'notification_service.dart';
 
 class AuthService {
   final _sb = Supabase.instance.client;
@@ -8,28 +10,24 @@ class AuthService {
   User? get currentUser => _sb.auth.currentUser;
   Stream<AuthState> get authStream => _sb.auth.onAuthStateChange;
 
+  /// Creates the auth user only. The profile row is inserted by
+  /// handle_new_user. Role is never written from the client: the live guard
+  /// forces passenger on insert, and operator is applied later by
+  /// register_operator.
   Future<AuthResponse> signUp({
     required String email,
     required String password,
     required String fullName,
     String? phone,
-    String role = 'passenger',
   }) async {
-    final res = await _sb.auth.signUp(
+    return _sb.auth.signUp(
       email: email,
       password: password,
-      data: {'full_name': fullName, 'phone': phone},
+      data: {
+        'full_name': fullName,
+        if (phone != null) 'phone': phone,
+      },
     );
-    // Persist the chosen role immediately after account creation.
-    // The DB trigger creates the profile row synchronously, so this
-    // update lands on the row before the user ever sees the app.
-    if (res.user != null && res.user!.identities?.isNotEmpty == true) {
-      await _sb
-          .from('profiles')
-          .update({'role': role})
-          .eq('user_id', res.user!.id);
-    }
-    return res;
   }
 
   Future<AuthResponse> signIn({
@@ -39,7 +37,15 @@ class AuthService {
     return _sb.auth.signInWithPassword(email: email, password: password);
   }
 
-  Future<void> signOut() => _sb.auth.signOut();
+  Future<void> signOut() async {
+    try {
+      await NotificationService.deregisterToken();
+    } catch (_) {}
+    try {
+      await CacheService.instance.clearAll();
+    } catch (_) {}
+    await _sb.auth.signOut();
+  }
 
   Future<void> resetPassword(String email) =>
       _sb.auth.resetPasswordForEmail(
@@ -57,33 +63,56 @@ class AuthService {
         .maybeSingle();
     if (data == null) return null;
     final profile = UserProfile.fromMap(data);
-    // Prefer the auth email (always fresh); fall back to profiles.email
+    final isAdmin = await _hasAdminRole(uid) || profile.role == 'admin';
     return UserProfile(
       id: profile.id,
+      userId: profile.userId,
       fullName: profile.fullName,
       email: _sb.auth.currentUser?.email ?? profile.email,
       phone: profile.phone,
-      role: profile.role,
+      role: isAdmin ? 'admin' : profile.role,
       operatorId: profile.operatorId,
       avatarUrl: profile.avatarUrl,
     );
   }
 
-  /// Admin: list all user profiles — email now included (profiles.email synced via trigger).
+  Future<bool> _hasAdminRole(String uid) async {
+    try {
+      final rows = await _sb
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', uid);
+      return (rows as List).any((row) => (row as Map)['role'] == 'admin');
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getAllUsers() async {
     final data = await _sb
         .from('profiles')
-        .select('id, user_id, email, full_name, role, phone')
+        .select('id, user_id, email, full_name, role, phone, created_at')
         .order('created_at', ascending: false);
-    return List<Map<String, dynamic>>.from(data as List);
+    final users = List<Map<String, dynamic>>.from(data as List);
+    try {
+      final roles = await _sb.from('user_roles').select('user_id, role');
+      final admins = <String>{};
+      for (final row in roles as List) {
+        final map = row as Map;
+        if (map['role'] == 'admin') admins.add(map['user_id'] as String);
+      }
+      for (final user in users) {
+        if (admins.contains(user['user_id'])) user['role'] = 'admin';
+      }
+    } catch (_) {}
+    return users;
   }
 
-  /// Admin: update a user's role.
-  Future<void> updateUserRole(String profileId, String newRole) async {
-    await _sb
-        .from('profiles')
-        .update({'role': newRole})
-        .eq('id', profileId);
+  Future<void> updateUserRole(String userId, String newRole) async {
+    await _sb.rpc('set_user_role', params: {
+      '_user_id': userId,
+      '_role': newRole,
+    });
   }
 
   Future<UserProfile?> updateProfile({

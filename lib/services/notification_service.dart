@@ -1,32 +1,42 @@
+import 'dart:async';
+
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class NotificationService {
   static final _messaging = FirebaseMessaging.instance;
   static final _localNotif = FlutterLocalNotificationsPlugin();
+  static StreamSubscription<String>? _refreshSub;
+  static StreamSubscription<AuthState>? _authSub;
+  static String? _uid;
+  static String? _token;
+  static bool _wired = false;
 
   static const _channelId = 'voya_trips';
   static const _channelName = 'Trip Reminders';
   static const _channelDesc = 'Notifications for upcoming trips and updates';
 
-  static Future<void> initialize() async {
-    // Request permission
-    await _messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+  static bool get isSupported {
+    if (kIsWeb) return false;
+    return defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+  }
 
-    // Setup local notifications (use monochrome ic_notification for Android 12+)
-    const androidInit = AndroidInitializationSettings('@drawable/ic_notification');
-    const initSettings = InitializationSettings(android: androidInit);
+  static Future<void> initialize() async {
+    if (!isSupported) return;
+
+    await _messaging.requestPermission(alert: true, badge: true, sound: true);
+
+    const androidInit =
+        AndroidInitializationSettings('@drawable/ic_notification');
+    const iosInit = DarwinInitializationSettings();
     await _localNotif.initialize(
-      initSettings,
+      const InitializationSettings(android: androidInit, iOS: iosInit),
       onDidReceiveNotificationResponse: _onNotificationTap,
     );
 
-    // Create notification channel on Android
     const channel = AndroidNotificationChannel(
       _channelId,
       _channelName,
@@ -38,50 +48,56 @@ class NotificationService {
             AndroidFlutterLocalNotificationsPlugin>()
         ?.createNotificationChannel(channel);
 
-    // Handle foreground messages
-    FirebaseMessaging.onMessage.listen(_showLocalNotification);
+    if (!_wired) {
+      _wired = true;
+      FirebaseMessaging.onMessage.listen(_showLocalNotification);
+      _refreshSub = _messaging.onTokenRefresh.listen(_saveToken);
+      _authSub =
+          Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+        if (data.event == AuthChangeEvent.signedIn) {
+          await registerToken();
+        } else if (data.event == AuthChangeEvent.signedOut) {
+          await deregisterToken();
+        }
+      });
+    }
 
-    // Register token now if already signed in at app start
     await registerToken();
-
-    // Re-register / deregister on auth state changes (covers sign-in after startup)
-    Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
-      if (data.event == AuthChangeEvent.signedIn) {
-        await registerToken();
-      } else if (data.event == AuthChangeEvent.signedOut) {
-        await deregisterToken();
-      }
-    });
   }
 
   static Future<void> registerToken() async {
+    if (!isSupported) return;
     final uid = Supabase.instance.client.auth.currentUser?.id;
     if (uid == null) return;
-
-    final token = await _messaging.getToken();
+    final token = await _messaging.getToken().timeout(
+          const Duration(seconds: 8),
+          onTimeout: () => null,
+        );
     if (token == null) return;
-
-    await Supabase.instance.client.from('device_tokens').upsert({
-      'user_id': uid,
-      'token': token,
-      'platform': 'android',
-    }, onConflict: 'user_id,token');
-
-    // Listen for token refresh
-    _messaging.onTokenRefresh.listen((newToken) {
-      Supabase.instance.client.from('device_tokens').upsert({
-        'user_id': uid,
-        'token': newToken,
-        'platform': 'android',
-      }, onConflict: 'user_id,token');
-    });
+    await _saveToken(token, uid: uid);
   }
 
+  static Future<void> _saveToken(String token, {String? uid}) async {
+    final userId = uid ?? _uid ?? Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return;
+    _uid = userId;
+    _token = token;
+    await Supabase.instance.client.from('device_tokens').upsert({
+      'user_id': userId,
+      'token': token,
+      'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+    }, onConflict: 'user_id,token');
+  }
+
+  /// Removes the current device token. Call this before auth.signOut so the
+  /// row can still be deleted under the user's RLS policy.
   static Future<void> deregisterToken() async {
-    final uid = Supabase.instance.client.auth.currentUser?.id;
-    if (uid == null) return;
-    final token = await _messaging.getToken();
-    if (token == null) return;
+    if (!isSupported) return;
+    final uid = _uid ?? Supabase.instance.client.auth.currentUser?.id;
+    final token = _token;
+    _uid = null;
+    _token = null;
+    if (uid == null || token == null) return;
     await Supabase.instance.client
         .from('device_tokens')
         .delete()
@@ -110,7 +126,13 @@ class NotificationService {
     );
   }
 
-  static void _onNotificationTap(NotificationResponse response) {
-    // Navigate to bookings screen — handled via GoRouter
+  static void _onNotificationTap(NotificationResponse response) {}
+
+  static Future<void> dispose() async {
+    await _refreshSub?.cancel();
+    await _authSub?.cancel();
+    _refreshSub = null;
+    _authSub = null;
+    _wired = false;
   }
 }

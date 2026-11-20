@@ -94,15 +94,15 @@ class ConfirmationScreen extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.info_outline, color: Colors.white70, size: 18),
-                          SizedBox(width: 10),
+                          const Icon(Icons.info_outline, color: Colors.white70, size: 18),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               booking!.paymentProvider == null ||
                                   booking!.paymentProvider == 'cash'
                               ? 'Show this ticket at the bus station. Payment is collected on boarding.'
                               : 'Your seat is reserved. Payment via ${_paymentLabel(booking!.paymentProvider)}${booking!.paymentPhone != null && booking!.paymentPhone!.isNotEmpty ? ' to ${booking!.paymentPhone}' : ''}.',
-                              style: TextStyle(color: Colors.white70, fontSize: 12),
+                              style: const TextStyle(color: Colors.white70, fontSize: 12),
                             ),
                           ),
                         ],

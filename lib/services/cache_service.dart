@@ -1,5 +1,8 @@
 import 'dart:convert';
-import 'package:sqflite/sqflite.dart';
+import 'package:encrypt/encrypt.dart' as enc;
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../models/booking.dart';
 import '../models/bus_schedule.dart';
 import '../models/operator.dart';
@@ -31,9 +34,26 @@ class CacheService {
   // ---------------------------------------------------------------------------
 
   Future<Database> _initDb() async {
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux ||
+            defaultTargetPlatform == TargetPlatform.macOS)) {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    }
     final dbPath = await getDatabasesPath();
     final path = '$dbPath/voya_cache.db';
-    return openDatabase(path, version: 1, onCreate: _onCreate);
+    return openDatabase(
+      path,
+      version: 2,
+      onCreate: _onCreate,
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          // Version 1 stored NRC and phone numbers in plaintext.
+          await db.delete('bookings');
+        }
+      },
+    );
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -168,7 +188,7 @@ class CacheService {
     final batch = db.batch();
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final b in bookings) {
-      batch.insert('bookings', _bookingToRow(b, now),
+      batch.insert('bookings', await _bookingToRow(b, now),
           conflictAlgorithm: ConflictAlgorithm.replace);
     }
     await batch.commit(noResult: true);
@@ -178,7 +198,7 @@ class CacheService {
   Future<void> cacheBooking(Booking booking) async {
     final db = await database;
     final now = DateTime.now().millisecondsSinceEpoch;
-    await db.insert('bookings', _bookingToRow(booking, now),
+    await db.insert('bookings', await _bookingToRow(booking, now),
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
@@ -186,7 +206,7 @@ class CacheService {
     final db = await database;
     final rows = await db.query('bookings',
         where: 'user_id = ?', whereArgs: [userId], orderBy: 'booked_at DESC');
-    return rows.map(_rowToBooking).toList();
+    return Future.wait(rows.map(_rowToBooking));
   }
 
   Future<Booking?> getCachedBooking(String bookingId) async {
@@ -196,17 +216,20 @@ class CacheService {
     return rows.isEmpty ? null : _rowToBooking(rows.first);
   }
 
-  Map<String, Object?> _bookingToRow(Booking b, int nowMs) => {
+  Future<Map<String, Object?>> _bookingToRow(Booking b, int nowMs) async {
+    final pii = _CachePii.instance;
+    final passengers = jsonEncode(b.passengers.map((p) => p.toMap()).toList());
+    return {
     'id': b.id,
     'user_id': b.userId,
     'bus_id': b.busId,
     'operator_id': b.operatorId,
     'reference': b.reference,
-    'passengers': jsonEncode(b.passengers.map((p) => p.toMap()).toList()),
+    'passengers': await pii.protect(passengers),
     'seat_number': b.seatNumber,
     'bus_price': b.busPrice,
     'payment_provider': b.paymentProvider,
-    'payment_phone': b.paymentPhone,
+    'payment_phone': await pii.protect(b.paymentPhone ?? ''),
     'status': b.status,
     'booked_at': b.bookedAt.toIso8601String(),
     'departure_id': b.departureId,
@@ -218,10 +241,13 @@ class CacheService {
     'arrival_time': b.arrivalTime,
     'cached_at': nowMs,
   };
+  }
 
-  Booking _rowToBooking(Map<String, Object?> r) {
-    final rawPax = r['passengers'] as String? ?? '[]';
-    final paxList = (jsonDecode(rawPax) as List)
+  Future<Booking> _rowToBooking(Map<String, Object?> r) async {
+    final pii = _CachePii.instance;
+    final rawPax = await pii.reveal(r['passengers'] as String? ?? '');
+    final phone = await pii.reveal(r['payment_phone'] as String? ?? '');
+    final paxList = (jsonDecode(rawPax.isEmpty ? '[]' : rawPax) as List)
         .map((p) => Passenger.fromMap(p as Map<String, dynamic>))
         .toList();
     return Booking(
@@ -234,7 +260,7 @@ class CacheService {
       seatNumber: r['seat_number'] as String?,
       busPrice: r['bus_price'] as int,
       paymentProvider: r['payment_provider'] as String?,
-      paymentPhone: r['payment_phone'] as String?,
+      paymentPhone: phone.isEmpty ? null : phone,
       status: r['status'] as String,
       bookedAt: DateTime.parse(r['booked_at'] as String),
       departureId: r['departure_id'] as String?,
@@ -325,5 +351,79 @@ class CacheService {
     await db.delete('bookings');
     await db.delete('operators');
     await db.delete('cache_meta');
+    await _CachePii.instance.deleteKey();
+  }
+}
+
+class _CachePii {
+  _CachePii._();
+  static final instance = _CachePii._();
+  static const _keyName = 'voya_cache_key';
+  final _storage = const FlutterSecureStorage();
+  enc.Encrypter? _enc;
+
+  Future<enc.Encrypter?> _cipher() async {
+    if (_enc != null) return _enc;
+    try {
+      var raw = await _storage.read(key: _keyName);
+      if (raw == null || raw.isEmpty) {
+        raw = enc.Key.fromSecureRandom(32).base64;
+        await _storage.write(key: _keyName, value: raw);
+      }
+      _enc = enc.Encrypter(enc.AES(enc.Key.fromBase64(raw)));
+      return _enc;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String> protect(String plain) async {
+    final cipher = await _cipher();
+    if (cipher == null) return _redact(plain);
+    final iv = enc.IV.fromSecureRandom(16);
+    return '${iv.base64}:${cipher.encrypt(plain, iv: iv).base64}';
+  }
+
+  Future<String> reveal(String stored) async {
+    if (stored.isEmpty) return '';
+    if (!stored.contains(':')) {
+      return stored.startsWith('[') || stored.startsWith('{') ? _redact(stored) : stored;
+    }
+    final cipher = await _cipher();
+    if (cipher == null) return '';
+    final split = stored.indexOf(':');
+    try {
+      return cipher.decrypt(
+        enc.Encrypted.fromBase64(stored.substring(split + 1)),
+        iv: enc.IV.fromBase64(stored.substring(0, split)),
+      );
+    } catch (_) {
+      return '';
+    }
+  }
+
+  String _redact(String plain) {
+    try {
+      final decoded = jsonDecode(plain);
+      if (decoded is List) {
+        return jsonEncode(decoded.map((item) {
+          if (item is! Map) return item;
+          return {
+            'name': item['name'],
+            'seatNumber': item['seatNumber'] ?? item['seat_number'],
+            'nrc': '',
+            'idNumber': '',
+          };
+        }).toList());
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  Future<void> deleteKey() async {
+    _enc = null;
+    try {
+      await _storage.delete(key: _keyName);
+    } catch (_) {}
   }
 }

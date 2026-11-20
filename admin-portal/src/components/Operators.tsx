@@ -3,14 +3,12 @@ import { supabase } from '../lib/supabase'
 
 interface Operator {
   id: string
-  company_name: string | null
-  contact_name: string | null
-  contact_email: string | null
-  contact_phone: string | null
+  name: string | null
+  contact_person: string | null
+  email: string | null
+  phone: string | null
   is_active: boolean
   created_at: string | null
-  bus_count?: number
-  route_count?: number
 }
 
 function ToggleSwitch({ checked, onChange, disabled }: { checked: boolean; onChange: () => void; disabled?: boolean }) {
@@ -35,14 +33,21 @@ function ToggleSwitch({ checked, onChange, disabled }: { checked: boolean; onCha
 
 function OperatorCard({ operator, onToggle }: { operator: Operator; onToggle: (id: string, val: boolean) => void }) {
   const [saving, setSaving] = useState(false)
-  const initials = (operator.company_name ?? 'OP').slice(0, 2).toUpperCase()
+  const initials = (operator.name ?? 'OP').slice(0, 2).toUpperCase()
 
   async function handleToggle() {
     setSaving(true)
     const next = !operator.is_active
-    await supabase.from('operators').update({ is_active: next }).eq('id', operator.id)
-    onToggle(operator.id, next)
+    const { error } = await supabase.rpc('set_operator_active', {
+      _operator_id: operator.id,
+      _active: next,
+    })
     setSaving(false)
+    if (error) {
+      window.alert(error.message)
+      return
+    }
+    onToggle(operator.id, next)
   }
 
   return (
@@ -70,7 +75,7 @@ function OperatorCard({ operator, onToggle }: { operator: Operator; onToggle: (i
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-0.5">
-                <p className="text-white text-sm font-bold truncate">{operator.company_name ?? 'Unnamed Operator'}</p>
+                <p className="text-white text-sm font-bold truncate">{operator.name ?? 'Unnamed Operator'}</p>
                 <span
                   className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md flex-shrink-0"
                   style={{
@@ -82,12 +87,12 @@ function OperatorCard({ operator, onToggle }: { operator: Operator; onToggle: (i
                   {operator.is_active ? 'Active' : 'Inactive'}
                 </span>
               </div>
-              {operator.contact_name && (
-                <p className="text-[#5A6070] text-xs">{operator.contact_name}</p>
+              {operator.contact_person && (
+                <p className="text-[#5A6070] text-xs">{operator.contact_person}</p>
               )}
-              {(operator.contact_email || operator.contact_phone) && (
+              {(operator.email || operator.phone) && (
                 <p className="text-[#2A2A40] text-xs mt-0.5">
-                  {operator.contact_email ?? ''}{operator.contact_email && operator.contact_phone ? ' · ' : ''}{operator.contact_phone ?? ''}
+                  {operator.email ?? ''}{operator.email && operator.phone ? ' · ' : ''}{operator.phone ?? ''}
                 </p>
               )}
             </div>
@@ -100,20 +105,8 @@ function OperatorCard({ operator, onToggle }: { operator: Operator; onToggle: (i
           </div>
 
           {/* Footer stats */}
-          {(operator.bus_count !== undefined || operator.route_count !== undefined || operator.created_at) && (
+          {operator.created_at && (
             <div className="flex gap-5 mt-4 pt-4 border-t border-[#1C1C30]">
-              {operator.bus_count !== undefined && (
-                <div>
-                  <p className="text-[#5A6070] text-[10px] uppercase tracking-wider">Buses</p>
-                  <p className="text-white text-sm font-bold">{operator.bus_count}</p>
-                </div>
-              )}
-              {operator.route_count !== undefined && (
-                <div>
-                  <p className="text-[#5A6070] text-[10px] uppercase tracking-wider">Routes</p>
-                  <p className="text-white text-sm font-bold">{operator.route_count}</p>
-                </div>
-              )}
               {operator.created_at && (
                 <div className="ml-auto text-right">
                   <p className="text-[#5A6070] text-[10px] uppercase tracking-wider">Since</p>
@@ -142,8 +135,8 @@ export default function Operators() {
     try {
       const { data, error: err } = await supabase
         .from('operators')
-        .select('id, company_name, contact_name, contact_email, contact_phone, is_active, created_at')
-        .order('company_name', { ascending: true })
+        .select('id, name, contact_person, email, phone, is_active, created_at')
+        .order('name', { ascending: true })
       if (err) throw err
       setOperators(data ?? [])
     } catch (e: unknown) {
@@ -163,9 +156,9 @@ export default function Operators() {
     if (!search) return true
     const q = search.toLowerCase()
     return (
-      op.company_name?.toLowerCase().includes(q) ||
-      op.contact_name?.toLowerCase().includes(q) ||
-      op.contact_email?.toLowerCase().includes(q)
+      op.name?.toLowerCase().includes(q) ||
+      op.contact_person?.toLowerCase().includes(q) ||
+      op.email?.toLowerCase().includes(q)
     )
   })
 

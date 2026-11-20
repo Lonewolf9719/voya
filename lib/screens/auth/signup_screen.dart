@@ -42,7 +42,6 @@ class _SignupScreenState extends State<SignupScreen> {
         password: _passCtrl.text,
         fullName: _nameCtrl.text.trim(),
         phone: _phoneCtrl.text.trim().isNotEmpty ? _phoneCtrl.text.trim() : null,
-        role: widget.role,
       );
 
       // Supabase v2 prevents email enumeration by returning a successful
@@ -64,7 +63,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
       if (mounted) {
         final msg = widget.role == 'operator'
-            ? 'Account created! Confirm your email, then sign in to set up your operator profile.'
+            ? 'Account created as a passenger. Confirm your email, sign in, then register your company. An admin must approve it.'
             : 'Account created! Check your email to confirm.';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(msg), backgroundColor: VoyaTheme.success),
