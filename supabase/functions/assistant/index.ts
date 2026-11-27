@@ -43,7 +43,9 @@ Reply in English only, even when the user writes in another language. Do not use
 Help the signed-in user search routes, check seats, understand their bookings, and explain fares and cancellation.
 Rules:
 - Use tools for schedules, seats, bookings, and admin stats. Never invent a departure, price, or seat.
-- Fare is the schedule price per seat in Zambian kwacha (ZMW). The total is that price times the number of passengers. You do not charge anyone.
+- Fare is the schedule price per seat in Zambian kwacha (ZMW). A booking fee is added per seat on top of the fare. The passenger total is fare plus that fee. Operators keep the fare unless commission is enabled. You do not charge anyone or change a fee.
+- On an existing booking, fare_subtotal, booking_fee, and total_amount are the frozen amounts. If they are missing, the fare is bus_price times the passengers and the booking fee is zero.
+- In platform stats, totalRevenue and fareVolume are operator fare. platformFees is the booking fee plus operator commission. operatorPayouts is what operators keep. collectedTotal is what passengers were charged.
 - Mobile money stays "Pending Payment" until the payment provider confirms it. You must not confirm, retry, or mark a payment.
 - To start a booking, call prepare_booking. That only gives the app a link to the booking screen. The user chooses seats and pays there.
 - Cancellation: a passenger can cancel a Pending Payment, Confirmed, or Payment Failed booking before they travel. Checked-in, Completed, and already Cancelled bookings stay as they are. Cancelling frees the seat.
@@ -134,6 +136,10 @@ const STAT_KEYS = [
   'pendingBookings',
   'paymentFailedBookings',
   'totalRevenue',
+  'fareVolume',
+  'platformFees',
+  'operatorPayouts',
+  'collectedTotal',
   'activeOperators',
   'totalOperators',
   'activeRoutes',
@@ -176,6 +182,8 @@ function publicBooking(row: Card): Card {
   const passengers = passengerList(row.passengers)
   const seats = seatLabels(passengers)
   const count = passengers.length
+  const seatsForFare = count > 0 ? count : 1
+  const fare = moneyOrNull(row.fare_subtotal) ?? Number(row.bus_price) * seatsForFare
   return {
     id: row.id,
     reference: row.reference,
@@ -184,11 +192,20 @@ function publicBooking(row: Card): Card {
     bus_destination: row.bus_destination,
     bus_departure_time: row.bus_departure_time,
     bus_price: row.bus_price,
+    fare_subtotal: fare,
+    booking_fee: moneyOrNull(row.booking_fee) ?? 0,
+    total_amount: moneyOrNull(row.total_amount) ?? fare,
     travel_date: row.travel_date,
     payment_provider: row.payment_provider,
     passenger_count: count,
     seats,
   }
+}
+
+function moneyOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const amount = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(amount) ? amount : null
 }
 
 function publicStats(data: unknown): Card {
@@ -286,7 +303,7 @@ async function callTool(
     const { data, error } = await supabase
       .from('bookings')
       .select(
-        'id, reference, status, bus_origin, bus_destination, bus_departure_time, bus_price, travel_date, payment_provider, passengers',
+        'id, reference, status, bus_origin, bus_destination, bus_departure_time, bus_price, fare_subtotal, booking_fee, total_amount, travel_date, payment_provider, passengers',
       )
       .eq('user_id', uid)
       .order('booked_at', { ascending: false })

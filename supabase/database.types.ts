@@ -52,6 +52,12 @@ export interface Booking {
   reference: string
   bus_id: string
   bus_price: number
+  fare_subtotal: number | null
+  booking_fee: number | null
+  total_amount: number | null
+  operator_commission: number | null
+  operator_payout: number | null
+  platform_fee: number | null
   status: BookingStatus
   payment_provider: PaymentProvider
   payment_phone: string | null
@@ -64,4 +70,13 @@ export interface Booking {
     idNumber?: string
     seatNumber: string
   }>
+}
+
+/** Live singleton. operator_commission_rate is a fraction of the fare, 0 to 1, not a percent. */
+export interface FeeSettings {
+  singleton: boolean
+  booking_fee_per_seat_zmw: number
+  operator_commission_enabled: boolean
+  operator_commission_rate: number
+  updated_at: string
 }

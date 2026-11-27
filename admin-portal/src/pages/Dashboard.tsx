@@ -5,9 +5,10 @@ import Overview from '../components/Overview'
 import Bookings from '../components/Bookings'
 import Users from '../components/Users'
 import Operators from '../components/Operators'
+import Fees from '../components/Fees'
 import Assistant from '../components/Assistant'
 
-type Tab = 'overview' | 'bookings' | 'users' | 'operators' | 'assistant'
+type Tab = 'overview' | 'bookings' | 'users' | 'operators' | 'fees' | 'assistant'
 
 interface DashboardProps {
   session: Session
@@ -22,6 +23,7 @@ export default function Dashboard({ session }: DashboardProps) {
       case 'bookings':  return <Bookings />
       case 'users':     return <Users />
       case 'operators': return <Operators />
+      case 'fees': return <Fees />
       case 'assistant': return <Assistant />
     }
   }

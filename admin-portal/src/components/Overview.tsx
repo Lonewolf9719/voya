@@ -1,9 +1,13 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
+import { formatZmw } from '../lib/money'
 
 interface Stats {
   totalBookings: number
   totalRevenue: number
+  fareVolume: number
+  platformFees: number
+  operatorPayouts: number
   totalUsers: number
   totalOperators: number
   pendingBookings: number
@@ -72,6 +76,9 @@ export default function Overview() {
       setStats({
         totalBookings: statsRow.totalBookings ?? 0,
         totalRevenue: statsRow.totalRevenue ?? 0,
+        fareVolume: statsRow.fareVolume ?? statsRow.totalRevenue ?? 0,
+        platformFees: statsRow.platformFees ?? 0,
+        operatorPayouts: statsRow.operatorPayouts ?? 0,
         totalUsers: statsRow.totalUsers ?? 0,
         totalOperators: statsRow.totalOperators ?? 0,
         pendingBookings: statsRow.pendingBookings ?? 0,
@@ -117,7 +124,9 @@ export default function Overview() {
           {/* KPI Grid */}
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
             <KpiCard label="Total Bookings"   value={stats.totalBookings}   icon="⊟" accent="#EAB308" />
-            <KpiCard label="Revenue (ZMW)"    value={`K${stats.totalRevenue.toLocaleString()}`} icon="◈" accent="#8B5CF6" sub="Confirmed + completed" />
+            <KpiCard label="Fare volume"      value={formatZmw(stats.fareVolume)} icon="◈" accent="#8B5CF6" sub="Confirmed, checked-in, completed" />
+            <KpiCard label="Platform fees"    value={formatZmw(stats.platformFees)} icon="◌" accent="#EAB308" sub="Booking fee + commission" />
+            <KpiCard label="Operator payouts" value={formatZmw(stats.operatorPayouts)} icon="⊕" accent="#10B981" sub="Fare minus commission" />
             <KpiCard label="Total Users"      value={stats.totalUsers}      icon="◎" accent="#60A5FA" />
             <KpiCard label="Operators"        value={stats.totalOperators}  icon="⊕" accent="#10B981" />
             <KpiCard label="Pending"          value={stats.pendingBookings}  icon="◌" accent="#EAB308" />

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
+import { bookingAmounts, formatZmw } from '../lib/money'
 
 interface Booking {
   id: string
@@ -7,6 +8,11 @@ interface Booking {
   user_id: string
   status: string
   bus_price: number
+  fare_subtotal: number | string | null
+  booking_fee: number | string | null
+  total_amount: number | string | null
+  operator_payout: number | string | null
+  platform_fee: number | string | null
   passengers: unknown[] | null
   booked_at: string
   bus_origin: string | null
@@ -57,7 +63,7 @@ export default function Bookings() {
     try {
       let query = supabase
         .from('bookings')
-        .select('id, reference, user_id, status, bus_price, passengers, booked_at, bus_origin, bus_destination, bus_departure_time')
+        .select('id, reference, user_id, status, bus_price, fare_subtotal, booking_fee, total_amount, operator_payout, platform_fee, passengers, booked_at, bus_origin, bus_destination, bus_departure_time')
         .order('booked_at', { ascending: false })
         .limit(150)
 
@@ -152,7 +158,9 @@ export default function Bookings() {
                 <p className="text-[#5A6070] text-sm">No bookings found</p>
               </div>
             )}
-            {filtered.map(b => (
+            {filtered.map(b => {
+              const amounts = bookingAmounts(b)
+              return (
               <div key={b.id} className="bg-[#0F0F1C] border border-[#1C1C30] hover:border-[#2A2A40] rounded-xl px-5 py-4 flex items-center gap-4 transition-colors">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
@@ -168,7 +176,10 @@ export default function Bookings() {
                   </p>
                 </div>
                 <div className="text-right flex-shrink-0">
-                  <p className="text-white text-sm font-bold">K{((b.bus_price ?? 0) * Math.max(b.passengers?.length ?? 1, 1)).toLocaleString()}</p>
+                  <p className="text-white text-sm font-bold">{formatZmw(amounts.total)}</p>
+                  <p className="text-[#5A6070] text-[10px] mt-0.5">
+                    Fare {formatZmw(amounts.fare)} · Fee {formatZmw(amounts.fee)} · Payout {formatZmw(amounts.payout)}
+                  </p>
                   {b.status !== 'Cancelled' && b.status !== 'Completed' && (
                     <button
                       onClick={() => cancelBooking(b.id)}
@@ -179,7 +190,8 @@ export default function Bookings() {
                   )}
                 </div>
               </div>
-            ))}
+              )
+            })}
           </div>
         </>
       )}

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/booking.dart';
+import '../../models/fare_breakdown.dart';
 import '../../providers/booking_provider.dart';
 import '../../widgets/offline_banner.dart';
 import '../../widgets/voya_empty_state.dart';
@@ -236,7 +237,7 @@ class _BookingCard extends StatelessWidget {
                   ),
                   const Spacer(),
                   Text(
-                    'K${booking.totalAmount.toStringAsFixed(0)}',
+                    formatKwacha(booking.totalAmount),
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,

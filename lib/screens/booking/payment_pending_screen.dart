@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
 import '../../models/booking.dart';
+import '../../models/fare_breakdown.dart';
 import '../../services/booking_service.dart';
 
 class PaymentPendingScreen extends StatefulWidget {
@@ -262,7 +263,7 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
                           ),
                         ),
                         Text(
-                          'K${widget.booking.totalAmount}',
+                          formatKwacha(widget.booking.totalAmount),
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,

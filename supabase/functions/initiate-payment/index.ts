@@ -1,6 +1,7 @@
 // Starts a mobile-money charge for a booking the caller owns.
 // The client may send only { booking_id }. Amount, phone, and network are read
-// from the booking. bus_price is the per-seat fare; the charge is
+// from the booking. The charge is the snapshotted total_amount (fare plus
+// booking fee). Legacy rows with a null total fall back to
 // bus_price * passenger count. reference sent to ElicatePay is the booking id,
 // which is what the live webhook echoes in data.reference.
 // This function never sets status to Confirmed.
@@ -10,6 +11,7 @@
 // The charge URL is the public Elicate endpoint. Test and live are different keys.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { chargeAmount } from '../_shared/charge_amount.ts'
 
 const DEFAULT_CHARGE_URL = 'https://elicatepay.online/api/v1/payments/charge'
 
@@ -28,13 +30,6 @@ function networkFor(provider: string): string {
     default:
       return 'MTN'
   }
-}
-
-function chargeAmount(booking: { bus_price: number; passengers: unknown }): number {
-  const count = Array.isArray(booking.passengers) && booking.passengers.length > 0
-    ? booking.passengers.length
-    : 1
-  return Number(booking.bus_price) * count
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -77,7 +72,7 @@ Deno.serve(async (req) => {
 
   const { data: booking, error: bookingError } = await supabase
     .from('bookings')
-    .select('id, user_id, bus_price, passengers, payment_phone, payment_provider, status, reference')
+    .select('id, user_id, bus_price, passengers, total_amount, payment_phone, payment_provider, status, reference')
     .eq('id', bookingId)
     .maybeSingle()
 
@@ -93,6 +88,9 @@ Deno.serve(async (req) => {
   }
 
   const amount = chargeAmount(booking)
+  if (!Number.isFinite(amount) || amount < 0) {
+    return json({ error: 'This booking has no payable total' }, 422)
+  }
   const currency = 'ZMW'
   const providerKey = (Deno.env.get('ELICATE_API_KEY') ?? '').trim()
   if (!providerKey) {

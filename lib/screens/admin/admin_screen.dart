@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import '../../core/theme.dart';
+import '../../models/fare_breakdown.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/admin_service.dart';
@@ -105,7 +105,6 @@ class _OverviewTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final statsAsync = ref.watch(adminStatsProvider);
-    final currency = NumberFormat.currency(symbol: 'K', decimalDigits: 0);
 
     return statsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -114,7 +113,9 @@ class _OverviewTab extends ConsumerWidget {
         onRetry: () => ref.invalidate(adminStatsProvider),
       ),
       data: (stats) {
-        final totalRevenue = (stats['totalRevenue'] as num?) ?? 0;
+        final fare = (stats['fareVolume'] ?? stats['totalRevenue']) as num? ?? 0;
+        final platform = (stats['platformFees'] as num?) ?? 0;
+        final payout = (stats['operatorPayouts'] as num?) ?? 0;
         return RefreshIndicator(
           onRefresh: () async => ref.invalidate(adminStatsProvider),
           child: SingleChildScrollView(
@@ -130,7 +131,7 @@ class _OverviewTab extends ConsumerWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
-                  childAspectRatio: 1.5,
+                  childAspectRatio: 1.4,
                   children: [
                     _StatCard(
                       label: 'Total Users',
@@ -139,10 +140,22 @@ class _OverviewTab extends ConsumerWidget {
                       color: VoyaTheme.primary,
                     ),
                     _StatCard(
-                      label: 'Revenue',
-                      value: currency.format(totalRevenue),
+                      label: 'Fare volume',
+                      value: formatKwacha(fare),
                       icon: Icons.payments_rounded,
                       color: const Color(0xFF059669),
+                    ),
+                    _StatCard(
+                      label: 'Platform fees',
+                      value: formatKwacha(platform),
+                      icon: Icons.percent_rounded,
+                      color: const Color(0xFF7C3AED),
+                    ),
+                    _StatCard(
+                      label: 'Operator payouts',
+                      value: formatKwacha(payout),
+                      icon: Icons.account_balance_wallet_rounded,
+                      color: const Color(0xFF0891B2),
                     ),
                     _StatCard(
                       label: 'Bookings',
