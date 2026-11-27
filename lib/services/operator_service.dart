@@ -1,6 +1,14 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/bus_schedule.dart';
+import '../models/fare_breakdown.dart';
 import '../models/operator.dart';
+
+double? _money(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  if (value is String && value.trim().isNotEmpty) return double.tryParse(value.trim());
+  return null;
+}
 
 class OperatorService {
   final _sb = Supabase.instance.client;
@@ -99,27 +107,44 @@ class OperatorService {
   Future<Map<String, dynamic>> getOperatorStats(String operatorId) async {
     final rows = await _sb
         .from('bookings')
-        .select('id, bus_price, status, passengers')
+        .select(
+          'id, bus_price, status, passengers, fare_subtotal, booking_fee, '
+          'total_amount, operator_commission, operator_payout, platform_fee',
+        )
         .eq('operator_id', operatorId) as List<dynamic>;
 
     var total = rows.length;
     var confirmed = 0;
     var cancelled = 0;
-    var revenue = 0.0;
+    var fareCents = 0;
+    var payoutCents = 0;
+    var platformCents = 0;
 
     for (final r in rows) {
       final map = r as Map<String, dynamic>;
       final status = map['status'] as String? ?? '';
-      final price = (map['bus_price'] as num?)?.toDouble() ?? 0;
-      final paxRaw = map['passengers'];
-      final paxCount = paxRaw is List && paxRaw.isNotEmpty ? paxRaw.length : 1;
+      if (status == 'Cancelled') cancelled++;
       if (status == 'Confirmed' ||
           status == 'Checked-in' ||
           status == 'Completed') {
         confirmed++;
-        revenue += price * paxCount;
+        final amounts = FareBreakdown.fromSnapshot(
+          busPrice: (map['bus_price'] as num?) ?? 0,
+          passengerCount: map['passengers'] is List &&
+                  (map['passengers'] as List).isNotEmpty
+              ? (map['passengers'] as List).length
+              : 1,
+          fareSubtotal: _money(map['fare_subtotal']),
+          bookingFee: _money(map['booking_fee']),
+          totalAmount: _money(map['total_amount']),
+          operatorCommission: _money(map['operator_commission']),
+          operatorPayout: _money(map['operator_payout']),
+          platformFee: _money(map['platform_fee']),
+        );
+        fareCents += (amounts.fareSubtotal * 100).round();
+        payoutCents += (amounts.operatorPayout * 100).round();
+        platformCents += (amounts.platformFee * 100).round();
       }
-      if (status == 'Cancelled') cancelled++;
     }
 
     final routesRes = await _sb
@@ -131,7 +156,10 @@ class OperatorService {
       'totalBookings': total,
       'confirmedBookings': confirmed,
       'cancelledBookings': cancelled,
-      'totalRevenue': revenue,
+      'totalRevenue': fareCents / 100,
+      'fareVolume': fareCents / 100,
+      'operatorPayouts': payoutCents / 100,
+      'platformFees': platformCents / 100,
       'activeRoutes': (routesRes as List).length,
     };
   }

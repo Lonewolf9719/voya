@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/booking.dart';
+import '../../models/fare_breakdown.dart';
 import '../../models/bus_schedule.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/booking_provider.dart';
@@ -150,7 +151,7 @@ class _OverviewTab extends ConsumerWidget {
                 crossAxisCount: 2,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
-                childAspectRatio: 1.5,
+                childAspectRatio: 1.45,
                 children: [
                   _StatCard(
                     label: 'Total Bookings',
@@ -159,10 +160,22 @@ class _OverviewTab extends ConsumerWidget {
                     color: VoyaTheme.primary,
                   ),
                   _StatCard(
-                    label: 'Revenue',
-                    value: 'K${((stats['totalRevenue'] as num?)?.toStringAsFixed(0)) ?? '0'}',
+                    label: 'Fare volume',
+                    value: formatKwacha((stats['fareVolume'] as num?) ?? 0),
                     icon: Icons.payments_rounded,
                     color: VoyaTheme.success,
+                  ),
+                  _StatCard(
+                    label: 'Your payout',
+                    value: formatKwacha((stats['operatorPayouts'] as num?) ?? 0),
+                    icon: Icons.account_balance_wallet_rounded,
+                    color: const Color(0xFF059669),
+                  ),
+                  _StatCard(
+                    label: 'Platform fees',
+                    value: formatKwacha((stats['platformFees'] as num?) ?? 0),
+                    icon: Icons.percent_rounded,
+                    color: const Color(0xFF7C3AED),
                   ),
                   _StatCard(
                     label: 'Confirmed',
@@ -606,7 +619,7 @@ class _OperatorBookingCard extends StatelessWidget {
                         fontSize: 12, color: VoyaTheme.textSecondary),
                   ),
                   Text(
-                    '${booking.passengers.length} pax · K${booking.totalAmount.toStringAsFixed(0)}',
+                    '${booking.passengers.length} pax · fare ${formatKwacha(booking.amounts.fareSubtotal)} · payout ${formatKwacha(booking.amounts.operatorPayout)}',
                     style: const TextStyle(
                         fontSize: 12, color: VoyaTheme.textSecondary),
                   ),

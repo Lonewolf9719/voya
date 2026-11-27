@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme.dart';
 import '../../models/booking.dart';
+import '../../models/fare_breakdown.dart';
 import '../../widgets/voya_button.dart';
 
 class ConfirmationScreen extends StatelessWidget {
@@ -230,9 +231,13 @@ class _TicketBody extends StatelessWidget {
             value: booking.passengers.map((p) => p.name).join(', '),
           ),
           const SizedBox(height: 10),
+          _Row(label: 'Fare', value: formatKwacha(booking.amounts.fareSubtotal)),
+          const SizedBox(height: 10),
+          _Row(label: 'Booking fee', value: formatKwacha(booking.amounts.bookingFee)),
+          const SizedBox(height: 10),
           _Row(
             label: 'Total',
-            value: 'K${booking.totalAmount.toStringAsFixed(0)}',
+            value: formatKwacha(booking.totalAmount),
             valueStyle: const TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 16,

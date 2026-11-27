@@ -9,6 +9,7 @@
 // State changes go through apply_payment_webhook (service role only).
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { chargeAmount } from '../_shared/charge_amount.ts'
 import { amountMatches, parseWebhook } from './parse.ts'
 
 const json = (body: unknown, status = 200) =>
@@ -38,13 +39,6 @@ async function hmacHex(secret: string, body: string): Promise<string> {
   )
   const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body))
   return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
-function chargeAmount(booking: { bus_price: number; passengers: unknown }): number {
-  const count = Array.isArray(booking.passengers) && booking.passengers.length > 0
-    ? booking.passengers.length
-    : 1
-  return Number(booking.bus_price) * count
 }
 
 Deno.serve(async (req) => {
@@ -93,15 +87,16 @@ Deno.serve(async (req) => {
   if (parsed.amount !== null || parsed.currency !== null) {
     const { data: booking, error } = await admin
       .from('bookings')
-      .select('id, bus_price, passengers')
+      .select('id, bus_price, passengers, total_amount')
       .eq('id', parsed.bookingId)
       .maybeSingle()
     if (error || !booking) return json({ error: 'Booking not found' }, 404)
     if (parsed.currency !== null && parsed.currency !== 'ZMW') {
       return json({ error: 'Currency does not match this booking' }, 422)
     }
-    if (parsed.amount !== null && !amountMatches(parsed.amount, chargeAmount(booking))) {
-      return json({ error: 'Amount does not match the booking fare' }, 422)
+    const expected = chargeAmount(booking)
+    if (parsed.amount !== null && (!Number.isFinite(expected) || !amountMatches(parsed.amount, expected))) {
+      return json({ error: 'Amount does not match the booking total' }, 422)
     }
   }
 

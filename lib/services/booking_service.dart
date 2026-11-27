@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/booking.dart';
+import '../models/fare_breakdown.dart';
 import 'cache_service.dart';
 
 class BookingService {
@@ -8,7 +9,8 @@ class BookingService {
 
   static const _columns =
       'id, user_id, bus_id, operator_id, reference, passengers, seat_number, '
-      'bus_price, payment_provider, payment_phone, payment_transaction_id, '
+      'bus_price, fare_subtotal, booking_fee, total_amount, operator_commission, '
+      'operator_payout, platform_fee, payment_provider, payment_phone, payment_transaction_id, '
       'status, booked_at, travel_date, departure_id, bus_operator, bus_origin, '
       'bus_destination, bus_departure_time, bus_arrival_time, bus_duration';
 
@@ -153,8 +155,23 @@ class BookingService {
     return Booking.fromMap(map);
   }
 
-  /// Asks the server to start mobile money. The amount is priced from
-  /// bookings.bus_price and is not sent by the client.
+  /// Live fee row. Checkout must show this; it is not a client constant.
+  Future<FeeSettings> getFeeSettings() async {
+    final row = await _sb
+        .from('fee_settings')
+        .select(
+          'booking_fee_per_seat_zmw, operator_commission_enabled, operator_commission_rate',
+        )
+        .limit(1)
+        .maybeSingle();
+    if (row == null) {
+      throw Exception('Booking fees are not configured.');
+    }
+    return FeeSettings.fromMap(row);
+  }
+
+  /// Asks the server to start mobile money. The amount is the booking's
+  /// snapshotted total and is not sent by the client.
   Future<Map<String, dynamic>> initiatePayment({
     required String bookingId,
   }) async {

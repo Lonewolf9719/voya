@@ -32,8 +32,9 @@ class AdminService {
     int limit = 150,
   }) async {
     var query = _sb.from('bookings').select(
-          'id, reference, user_id, status, bus_price, booked_at, travel_date, '
-          'bus_origin, bus_destination, bus_departure_time, passengers',
+          'id, reference, user_id, status, bus_price, fare_subtotal, booking_fee, '
+          'total_amount, operator_commission, operator_payout, platform_fee, '
+          'booked_at, travel_date, bus_origin, bus_destination, bus_departure_time, passengers',
         );
     if (statusFilter != null && statusFilter.isNotEmpty) {
       query = query.eq('status', statusFilter);

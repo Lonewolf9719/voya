@@ -45,12 +45,20 @@ class CacheService {
     final path = '$dbPath/voya_cache.db';
     return openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: _onCreate,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           // Version 1 stored NRC and phone numbers in plaintext.
           await db.delete('bookings');
+        }
+        if (oldVersion < 3) {
+          await db.execute('ALTER TABLE bookings ADD COLUMN fare_subtotal REAL');
+          await db.execute('ALTER TABLE bookings ADD COLUMN booking_fee REAL');
+          await db.execute('ALTER TABLE bookings ADD COLUMN total_amount REAL');
+          await db.execute('ALTER TABLE bookings ADD COLUMN operator_commission REAL');
+          await db.execute('ALTER TABLE bookings ADD COLUMN operator_payout REAL');
+          await db.execute('ALTER TABLE bookings ADD COLUMN platform_fee REAL');
         }
       },
     );
@@ -86,6 +94,12 @@ class CacheService {
         passengers       TEXT NOT NULL,
         seat_number      TEXT,
         bus_price        INTEGER NOT NULL,
+        fare_subtotal    REAL,
+        booking_fee      REAL,
+        total_amount     REAL,
+        operator_commission REAL,
+        operator_payout  REAL,
+        platform_fee     REAL,
         payment_provider TEXT,
         payment_phone    TEXT,
         status           TEXT NOT NULL,
@@ -228,6 +242,12 @@ class CacheService {
     'passengers': await pii.protect(passengers),
     'seat_number': b.seatNumber,
     'bus_price': b.busPrice,
+    'fare_subtotal': b.fareSubtotal,
+    'booking_fee': b.bookingFee,
+    'total_amount': b.chargedTotal,
+    'operator_commission': b.operatorCommission,
+    'operator_payout': b.operatorPayout,
+    'platform_fee': b.platformFee,
     'payment_provider': b.paymentProvider,
     'payment_phone': await pii.protect(b.paymentPhone ?? ''),
     'status': b.status,
@@ -259,6 +279,12 @@ class CacheService {
       passengers: paxList,
       seatNumber: r['seat_number'] as String?,
       busPrice: r['bus_price'] as int,
+      fareSubtotal: (r['fare_subtotal'] as num?)?.toDouble(),
+      bookingFee: (r['booking_fee'] as num?)?.toDouble(),
+      chargedTotal: (r['total_amount'] as num?)?.toDouble(),
+      operatorCommission: (r['operator_commission'] as num?)?.toDouble(),
+      operatorPayout: (r['operator_payout'] as num?)?.toDouble(),
+      platformFee: (r['platform_fee'] as num?)?.toDouble(),
       paymentProvider: r['payment_provider'] as String?,
       paymentPhone: phone.isEmpty ? null : phone,
       status: r['status'] as String,

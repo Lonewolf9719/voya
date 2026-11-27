@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 
-type Tab = 'overview' | 'bookings' | 'users' | 'operators' | 'assistant'
+type Tab = 'overview' | 'bookings' | 'users' | 'operators' | 'fees' | 'assistant'
 
 interface SidebarProps {
   activeTab: Tab
@@ -14,6 +14,7 @@ const NAV_ITEMS: { id: Tab; label: string; icon: string }[] = [
   { id: 'bookings',  label: 'Bookings',  icon: '⊟' },
   { id: 'users',     label: 'Users',     icon: '◎' },
   { id: 'operators', label: 'Operators', icon: '⊕' },
+  { id: 'fees', label: 'Fees', icon: '◌' },
   { id: 'assistant', label: 'Jarvis', icon: '✦' },
 ]
 

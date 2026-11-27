@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../models/booking.dart';
 import '../../models/departure.dart';
+import '../../models/fare_breakdown.dart';
+import '../../widgets/fare_summary.dart';
 import '../../providers/booking_provider.dart';
 import '../../services/booking_service.dart';
 import '../../widgets/voya_button.dart';
@@ -81,6 +83,9 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
   // Payment state
   String _paymentProvider = 'mtn_momo';
   final _paymentPhoneCtrl = TextEditingController();
+  FeeSettings? _fees;
+  bool _feesLoading = true;
+  String? _feesError;
 
   @override
   void initState() {
@@ -89,6 +94,28 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
       final count = ref.read(passengerCountProvider);
       _initPassengerCtrls(count);
     });
+    _loadFees();
+  }
+
+  Future<void> _loadFees() async {
+    setState(() {
+      _feesLoading = true;
+      _feesError = null;
+    });
+    try {
+      final fees = await BookingService().getFeeSettings();
+      if (!mounted) return;
+      setState(() {
+        _fees = fees;
+        _feesLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _feesLoading = false;
+        _feesError = 'Could not load the booking fee. Check your connection and try again.';
+      });
+    }
   }
 
   void _initPassengerCtrls(int count) {
@@ -163,6 +190,10 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
                   selectedSeats: selectedSeats,
                   selectedPaymentProvider: _paymentProvider,
                   paymentPhoneCtrl: _paymentPhoneCtrl,
+                  fees: _fees,
+                  feesLoading: _feesLoading,
+                  feesError: _feesError,
+                  onRetryFees: _loadFees,
                   onPaymentProviderChanged: (id) =>
                       setState(() => _paymentProvider = id),
                 ),
@@ -174,10 +205,11 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
             departure: departure,
             selectedSeats: selectedSeats,
             count: count,
+            fees: _fees,
             submitting: _submitting,
             onNext: _handleNext,
             onBack: _handleBack,
-            onConfirm: _handleConfirm,
+            onConfirm: _fees == null ? null : _handleConfirm,
           ),
         ],
       ),
@@ -245,6 +277,14 @@ class _BookingFlowScreenState extends ConsumerState<BookingFlowScreen> {
     // Validate mobile money phone number
     final method =
         _kPaymentMethods.firstWhere((m) => m.id == _paymentProvider);
+    if (_fees == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('The booking fee is still loading. Try again in a moment.')),
+      );
+      return;
+    }
+
     if (method.requiresPhone && _paymentPhoneCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -561,6 +601,10 @@ class _ReviewStep extends StatelessWidget {
   final List<int> selectedSeats;
   final String selectedPaymentProvider;
   final TextEditingController paymentPhoneCtrl;
+  final FeeSettings? fees;
+  final bool feesLoading;
+  final String? feesError;
+  final VoidCallback onRetryFees;
   final ValueChanged<String> onPaymentProviderChanged;
 
   const _ReviewStep({
@@ -569,12 +613,24 @@ class _ReviewStep extends StatelessWidget {
     required this.selectedSeats,
     required this.selectedPaymentProvider,
     required this.paymentPhoneCtrl,
+    required this.fees,
+    required this.feesLoading,
+    required this.feesError,
+    required this.onRetryFees,
     required this.onPaymentProviderChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    final total = departure.price * controllers.length;
+    final quote = fees == null
+        ? null
+        : FareBreakdown.quote(
+            farePerSeat: departure.price,
+            passengerCount: controllers.length,
+            bookingFeePerSeatZmw: fees!.bookingFeePerSeatZmw,
+            operatorCommissionEnabled: fees!.operatorCommissionEnabled,
+            operatorCommissionRateFraction: fees!.operatorCommissionRateFraction,
+          );
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -664,7 +720,6 @@ class _ReviewStep extends StatelessWidget {
 
           const SizedBox(height: 20),
 
-          // Total amount
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -673,19 +728,31 @@ class _ReviewStep extends StatelessWidget {
               border: Border.all(
                   color: VoyaTheme.primary.withValues(alpha: 0.2)),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Total Amount',
-                    style: TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w600)),
-                Text('K${total.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: VoyaTheme.primary)),
-              ],
-            ),
+            child: quote != null
+                ? FareSummary(amounts: quote)
+                : feesLoading
+                    ? const Row(
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          SizedBox(width: 12),
+                          Text('Loading the booking fee…'),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(feesError ?? 'The booking fee is unavailable.'),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: onRetryFees,
+                            child: const Text('Try again'),
+                          ),
+                        ],
+                      ),
           ),
           const SizedBox(height: 16),
         ],
@@ -860,16 +927,18 @@ class _BottomBar extends StatelessWidget {
   final Departure departure;
   final List<int> selectedSeats;
   final int count;
+  final FeeSettings? fees;
   final bool submitting;
   final VoidCallback onNext;
   final VoidCallback onBack;
-  final VoidCallback onConfirm;
+  final VoidCallback? onConfirm;
 
   const _BottomBar({
     required this.step,
     required this.departure,
     required this.selectedSeats,
     required this.count,
+    required this.fees,
     required this.submitting,
     required this.onNext,
     required this.onBack,
@@ -878,7 +947,19 @@ class _BottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = departure.price * count;
+    final quote = fees == null
+        ? null
+        : FareBreakdown.quote(
+            farePerSeat: departure.price,
+            passengerCount: count,
+            bookingFeePerSeatZmw: fees!.bookingFeePerSeatZmw,
+            operatorCommissionEnabled: fees!.operatorCommissionEnabled,
+            operatorCommissionRateFraction: fees!.operatorCommissionRateFraction,
+          );
+    final seats = '$count seat${count > 1 ? 's' : ''}';
+    final caption = quote == null || quote.bookingFee == 0
+        ? seats
+        : '$seats · incl. booking fee';
     return Container(
       padding: EdgeInsets.fromLTRB(
           16, 12, 16, MediaQuery.of(context).padding.bottom + 12),
@@ -892,12 +973,12 @@ class _BottomBar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('K${total.toStringAsFixed(0)}',
+              Text(quote == null ? '…' : formatKwacha(quote.totalAmount),
                   style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                       color: VoyaTheme.primary)),
-              Text('$count seat${count > 1 ? 's' : ''}',
+              Text(caption,
                   style: const TextStyle(
                       fontSize: 12, color: VoyaTheme.textSecondary)),
             ],

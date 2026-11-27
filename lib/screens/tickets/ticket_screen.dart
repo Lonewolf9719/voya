@@ -7,6 +7,8 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/theme.dart';
 import '../../models/booking.dart';
+import '../../models/fare_breakdown.dart';
+import '../../widgets/fare_summary.dart';
 import '../../providers/booking_provider.dart';
 import '../../services/booking_service.dart';
 import '../../widgets/voya_button.dart';
@@ -297,18 +299,22 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                 // ── Total ──────────────────────────────────────────────
                 pw.Divider(color: PdfColors.grey300),
                 pw.SizedBox(height: 12),
+                _pdfRow('Fare', formatKwacha(b.amounts.fareSubtotal)),
+                pw.SizedBox(height: 6),
+                _pdfRow('Booking fee', formatKwacha(b.amounts.bookingFee)),
+                pw.SizedBox(height: 6),
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(
-                      'Total Amount',
+                      'Total',
                       style: const pw.TextStyle(
                         fontSize: 14,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
                     pw.Text(
-                      'K${b.totalAmount.toStringAsFixed(0)}',
+                      formatKwacha(b.totalAmount),
                       style: pw.TextStyle(
                         fontSize: 22,
                         fontWeight: pw.FontWeight.bold,
@@ -580,18 +586,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Total Amount',
-                        style: TextStyle(fontWeight: FontWeight.w600)),
-                    Text('K${b.totalAmount.toStringAsFixed(0)}',
-                        style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: VoyaTheme.primary)),
-                  ],
-                ),
+                child: FareSummary(amounts: b.amounts),
               ),
             ),
             const SizedBox(height: 16),

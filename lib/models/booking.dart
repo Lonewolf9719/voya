@@ -1,3 +1,12 @@
+import 'fare_breakdown.dart';
+
+double? _optionalMoney(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  if (value is String && value.trim().isNotEmpty) return double.tryParse(value.trim());
+  return null;
+}
+
 class Passenger {
   final String name;
   final String nrc;
@@ -41,6 +50,12 @@ class Booking {
   final List<Passenger> passengers;
   final String? seatNumber;
   final int busPrice;
+  final double? fareSubtotal;
+  final double? bookingFee;
+  final double? chargedTotal;
+  final double? operatorCommission;
+  final double? operatorPayout;
+  final double? platformFee;
   final String? paymentProvider;
   final String? paymentPhone;
   final String? paymentTransactionId;
@@ -65,6 +80,12 @@ class Booking {
     required this.passengers,
     this.seatNumber,
     required this.busPrice,
+    this.fareSubtotal,
+    this.bookingFee,
+    this.chargedTotal,
+    this.operatorCommission,
+    this.operatorPayout,
+    this.platformFee,
     this.paymentProvider,
     this.paymentPhone,
     this.paymentTransactionId,
@@ -98,6 +119,12 @@ class Booking {
       passengers: pax,
       seatNumber: map['seat_number'] as String?,
       busPrice: ((map['bus_price'] ?? map['unit_price']) as num?)?.toInt() ?? 0,
+      fareSubtotal: _optionalMoney(map['fare_subtotal']),
+      bookingFee: _optionalMoney(map['booking_fee']),
+      chargedTotal: _optionalMoney(map['total_amount']),
+      operatorCommission: _optionalMoney(map['operator_commission']),
+      operatorPayout: _optionalMoney(map['operator_payout']),
+      platformFee: _optionalMoney(map['platform_fee']),
       paymentProvider: map['payment_provider'] as String?,
       paymentPhone: map['payment_phone'] as String?,
       paymentTransactionId: map['payment_transaction_id'] as String?,
@@ -121,8 +148,19 @@ class Booking {
   // Convenience alias for reference field
   String get bookingReference => reference;
 
-  // Total fare across all passengers
-  int get totalAmount => busPrice * passengerCount;
+  FareBreakdown get amounts => FareBreakdown.fromSnapshot(
+        busPrice: busPrice,
+        passengerCount: passengerCount,
+        fareSubtotal: fareSubtotal,
+        bookingFee: bookingFee,
+        totalAmount: chargedTotal,
+        operatorCommission: operatorCommission,
+        operatorPayout: operatorPayout,
+        platformFee: platformFee,
+      );
+
+  /// What the passenger is charged. Legacy rows fall back to the fare.
+  double get totalAmount => amounts.totalAmount;
 
   String get priceFormatted => 'K${busPrice.toStringAsFixed(0)}';
   int get passengerCount => passengers.isEmpty ? 1 : passengers.length;
