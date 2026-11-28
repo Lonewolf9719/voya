@@ -1,8 +1,10 @@
 import 'dart:convert';
+
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../models/boarding.dart';
 import '../models/booking.dart';
 import '../models/bus_schedule.dart';
 import '../models/operator.dart';
@@ -43,9 +45,9 @@ class CacheService {
     }
     final dbPath = await getDatabasesPath();
     final path = '$dbPath/voya_cache.db';
-    return openDatabase(
+    final db = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: _onCreate,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -60,7 +62,63 @@ class CacheService {
           await db.execute('ALTER TABLE bookings ADD COLUMN operator_payout REAL');
           await db.execute('ALTER TABLE bookings ADD COLUMN platform_fee REAL');
         }
+        if (oldVersion < 4) {
+          await _createBoardingTables(db);
+          await db.execute('ALTER TABLE bookings ADD COLUMN ticket_rev INTEGER NOT NULL DEFAULT 1');
+          await db.execute('ALTER TABLE bookings ADD COLUMN ticket_payload TEXT');
+          await db.execute('ALTER TABLE bookings ADD COLUMN ticket_sig TEXT');
+          await db.execute('ALTER TABLE bookings ADD COLUMN ticket_key_id TEXT');
+        }
       },
+    );
+    await _purgeBoarding(db);
+    return db;
+  }
+
+  Future<void> _createBoardingTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS manifests (
+        schedule_id   TEXT NOT NULL,
+        travel_date   TEXT NOT NULL,
+        downloaded_at INTEGER NOT NULL,
+        payload       TEXT NOT NULL,
+        PRIMARY KEY (schedule_id, travel_date)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS pending_check_ins (
+        client_event_id TEXT PRIMARY KEY,
+        booking_id      TEXT NOT NULL,
+        operator_id     TEXT NOT NULL,
+        bus_id          TEXT NOT NULL,
+        travel_date     TEXT NOT NULL,
+        device_id       TEXT NOT NULL,
+        scanned_at      TEXT NOT NULL,
+        ticket_rev      INTEGER NOT NULL,
+        reference       TEXT,
+        synced          INTEGER NOT NULL DEFAULT 0,
+        server_result   TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ticket_keys (
+        key_id     TEXT PRIMARY KEY,
+        public_key TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _purgeBoarding(Database db) async {
+    final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 2));
+    await db.delete(
+      'manifests',
+      where: 'downloaded_at < ?',
+      whereArgs: [cutoff.millisecondsSinceEpoch],
+    );
+    await db.delete(
+      'pending_check_ins',
+      where: 'scanned_at < ?',
+      whereArgs: [cutoff.toIso8601String()],
     );
   }
 
@@ -111,9 +169,14 @@ class CacheService {
         destination      TEXT,
         departure_time   TEXT,
         arrival_time     TEXT,
+        ticket_rev       INTEGER NOT NULL DEFAULT 1,
+        ticket_payload   TEXT,
+        ticket_sig       TEXT,
+        ticket_key_id    TEXT,
         cached_at        INTEGER NOT NULL
       )
     ''');
+    await _createBoardingTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS operators (
@@ -259,6 +322,10 @@ class CacheService {
     'destination': b.destination,
     'departure_time': b.departureTime,
     'arrival_time': b.arrivalTime,
+    'ticket_rev': b.ticketRev,
+    'ticket_payload': b.ticketPayload,
+    'ticket_sig': b.ticketSig,
+    'ticket_key_id': b.ticketKeyId,
     'cached_at': nowMs,
   };
   }
@@ -298,6 +365,10 @@ class CacheService {
       destination: r['destination'] as String?,
       departureTime: r['departure_time'] as String?,
       arrivalTime: r['arrival_time'] as String?,
+      ticketRev: (r['ticket_rev'] as num?)?.toInt() ?? 1,
+      ticketPayload: r['ticket_payload'] as String?,
+      ticketSig: r['ticket_sig'] as String?,
+      ticketKeyId: r['ticket_key_id'] as String?,
     );
   }
 
@@ -377,7 +448,154 @@ class CacheService {
     await db.delete('bookings');
     await db.delete('operators');
     await db.delete('cache_meta');
+    await db.delete('manifests');
+    await db.delete('pending_check_ins');
+    await db.delete('ticket_keys');
     await _CachePii.instance.deleteKey();
+  }
+
+  Future<void> saveManifest(ManifestSnapshot snapshot) async {
+    final db = await database;
+    final protected = await _CachePii.instance.protect(jsonEncode(snapshot.toJson()));
+    await db.insert('manifests', {
+      'schedule_id': snapshot.scheduleId,
+      'travel_date': snapshot.travelDate,
+      'downloaded_at': snapshot.downloadedAt.millisecondsSinceEpoch,
+      'payload': protected,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<ManifestSnapshot?> getManifest(String scheduleId, String travelDate) async {
+    final db = await database;
+    final rows = await db.query(
+      'manifests',
+      where: 'schedule_id = ? AND travel_date = ?',
+      whereArgs: [scheduleId, travelDate],
+    );
+    if (rows.isEmpty) return null;
+    final raw = await _CachePii.instance.reveal(rows.first['payload'] as String? ?? '');
+    if (raw.isEmpty) return null;
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return null;
+    return ManifestSnapshot.fromMap(Map<String, dynamic>.from(decoded));
+  }
+
+  Future<void> saveTicketKey(String keyId, String publicKey) async {
+    final db = await database;
+    await db.insert('ticket_keys', {
+      'key_id': keyId,
+      'public_key': publicKey,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<Map<String, Uint8List>> ticketKeys() async {
+    final db = await database;
+    final rows = await db.query('ticket_keys');
+    final keys = <String, Uint8List>{};
+    for (final row in rows) {
+      final keyId = row['key_id'] as String?;
+      final publicKey = row['public_key'] as String?;
+      if (keyId == null || publicKey == null) continue;
+      final decoded = _decodeKey(publicKey);
+      if (decoded != null) keys[keyId] = decoded;
+    }
+    return keys;
+  }
+
+  Uint8List? _decodeKey(String value) {
+    try {
+      final normalized = value.trim();
+      final padded = normalized.length % 4 == 0
+          ? normalized
+          : normalized + ('=' * (4 - normalized.length % 4));
+      final bytes = base64Url.decode(padded);
+      if (bytes.length != 32) return null;
+      return Uint8List.fromList(bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> queueCheckIn(PendingCheckIn event) async {
+    final db = await database;
+    await db.insert('pending_check_ins', {
+      'client_event_id': event.clientEventId,
+      'booking_id': event.bookingId,
+      'operator_id': event.operatorId,
+      'bus_id': event.busId,
+      'travel_date': event.travelDate,
+      'device_id': event.deviceId,
+      'scanned_at': event.scannedAt.toUtc().toIso8601String(),
+      'ticket_rev': event.ticketRev,
+      'reference': event.reference,
+      'synced': event.synced ? 1 : 0,
+      'server_result': event.serverResult,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<List<PendingCheckIn>> unsyncedCheckIns() async {
+    final db = await database;
+    final rows = await db.query(
+      'pending_check_ins',
+      where: 'synced = 0',
+      orderBy: 'scanned_at ASC',
+    );
+    return rows.map(_pendingFromRow).toList();
+  }
+
+  Future<PendingCheckIn?> localAcceptance(String bookingId) async {
+    final db = await database;
+    final rows = await db.query(
+      'pending_check_ins',
+      where: 'booking_id = ? AND (server_result IS NULL OR server_result IN (?, ?))',
+      whereArgs: [bookingId, 'accepted', 'duplicate'],
+      orderBy: 'scanned_at ASC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = _pendingFromRow(rows.first);
+    return row.countsAsLocalAcceptance ? row : null;
+  }
+
+  Future<PendingCheckIn?> checkInById(String clientEventId) async {
+    final db = await database;
+    final rows = await db.query(
+      'pending_check_ins',
+      where: 'client_event_id = ?',
+      whereArgs: [clientEventId],
+    );
+    if (rows.isEmpty) return null;
+    return _pendingFromRow(rows.first);
+  }
+
+  Future<void> markCheckIn(
+    String clientEventId, {
+    required bool synced,
+    required String serverResult,
+  }) async {
+    final db = await database;
+    await db.update(
+      'pending_check_ins',
+      {'synced': synced ? 1 : 0, 'server_result': serverResult},
+      where: 'client_event_id = ?',
+      whereArgs: [clientEventId],
+    );
+  }
+
+  PendingCheckIn _pendingFromRow(Map<String, Object?> row) {
+    return PendingCheckIn(
+      clientEventId: row['client_event_id'] as String,
+      bookingId: row['booking_id'] as String,
+      operatorId: row['operator_id'] as String,
+      busId: row['bus_id'] as String,
+      travelDate: row['travel_date'] as String,
+      deviceId: row['device_id'] as String,
+      scannedAt: DateTime.parse(row['scanned_at'] as String),
+      ticketRev: (row['ticket_rev'] as num).toInt(),
+      reference: row['reference'] as String?,
+      synced: (row['synced'] as num) == 1,
+      serverResult: row['server_result'] as String?,
+    );
   }
 }
 

@@ -17,6 +17,7 @@ import '../screens/booking/booking_flow_screen.dart';
 import '../screens/booking/confirmation_screen.dart';
 import '../screens/booking/payment_pending_screen.dart';
 import '../screens/tickets/ticket_screen.dart';
+import '../screens/operator/conductor_scan_screen.dart';
 import '../screens/operator/operator_dashboard.dart';
 import '../screens/operator/operator_onboarding_screen.dart';
 import '../screens/admin/admin_screen.dart';
@@ -126,6 +127,10 @@ GoRouter buildRouter() {
           GoRoute(
             path: 'onboarding',
             builder: (c, s) => const OperatorOnboardingScreen(),
+          ),
+          GoRoute(
+            path: 'scan',
+            builder: (c, s) => const ConductorScanScreen(),
           ),
         ],
       ),

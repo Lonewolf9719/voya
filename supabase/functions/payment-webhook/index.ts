@@ -10,6 +10,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { chargeAmount } from '../_shared/charge_amount.ts'
+import { issueTicket } from '../_shared/ticket.ts'
 import { amountMatches, parseWebhook } from './parse.ts'
 
 const json = (body: unknown, status = 200) =>
@@ -110,7 +111,24 @@ Deno.serve(async (req) => {
     return json({ error: 'Could not record payment' }, 500)
   }
 
-  const result = data && typeof data === 'object' ? data as { error?: string; ok?: boolean } : {}
+  const result = data && typeof data === 'object'
+    ? data as { error?: string; ok?: boolean; status?: string; reason?: string }
+    : {}
   if (result.error === 'not_found') return json({ error: 'Booking not found' }, 404)
-  return json(result ?? { ok: true })
+
+  let ticketSigned = false
+  if (
+    result.status === 'Confirmed' ||
+    result.status === 'Checked-in' ||
+    result.reason === 'already_paid'
+  ) {
+    try {
+      const issued = await issueTicket(admin, parsed.bookingId)
+      ticketSigned = issued.signed === true
+    } catch {
+      console.error('ticket signing skipped')
+    }
+  }
+
+  return json({ ...result, ticket_signed: ticketSigned })
 })

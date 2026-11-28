@@ -7,9 +7,11 @@
 // update that job or reminders return 401. Do not put CRON_SECRET in the app.
 // The exact SQL is in supabase/cron_send_trip_reminders.sql.
 //
-// Env: CRON_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, FCM_SERVER_KEY (optional).
+// Env: CRON_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+// FCM_SERVICE_ACCOUNT_JSON (optional). Push uses FCM HTTP v1. There is no SMS.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { deleteStaleTokens, parseServiceAccount, sendPush } from '../_shared/fcm.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -76,24 +78,42 @@ Deno.serve(async (req) => {
     }
   }
 
-  const fcmKey = Deno.env.get('FCM_SERVER_KEY') ?? ''
+  const rawAccount = (Deno.env.get('FCM_SERVICE_ACCOUNT_JSON') ?? '').trim()
+  if (!rawAccount) return json({ ok: true, bookings: rows.length, sent: 0 })
+
+  let account
+  try {
+    account = parseServiceAccount(rawAccount)
+  } catch {
+    return json({ error: 'FCM is not configured correctly.' }, 500)
+  }
+
   let sent = 0
+  const stale: string[] = []
   for (const booking of rows) {
+    const tokens = tokensByUser.get(booking.user_id) ?? []
+    if (tokens.length === 0) continue
     const title = 'Trip tomorrow'
     const body = `${booking.bus_origin} → ${booking.bus_destination} at ${booking.bus_departure_time}. Ref ${booking.reference}.`
-    for (const token of tokensByUser.get(booking.user_id) ?? []) {
-      if (!fcmKey) continue
-      const response = await fetch('https://fcm.googleapis.com/fcm/send', {
-        method: 'POST',
-        headers: {
-          Authorization: `key=${fcmKey}`,
-          'Content-Type': 'application/json',
+    try {
+      const result = await sendPush({
+        account,
+        tokens,
+        title,
+        body,
+        data: {
+          kind: 'reminder',
+          booking_id: booking.id,
+          reference: booking.reference ?? '',
         },
-        body: JSON.stringify({ to: token, notification: { title, body } }),
       })
-      if (response.ok) sent += 1
+      sent += result.sent
+      stale.push(...result.staleTokens)
+    } catch {
+      console.error('trip reminder push failed')
     }
   }
 
+  await deleteStaleTokens(admin, [...new Set(stale)])
   return json({ ok: true, bookings: rows.length, sent })
 })

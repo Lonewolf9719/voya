@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/boarding.dart';
 import '../models/booking.dart';
 import '../models/fare_breakdown.dart';
 import 'cache_service.dart';
@@ -12,7 +13,8 @@ class BookingService {
       'bus_price, fare_subtotal, booking_fee, total_amount, operator_commission, '
       'operator_payout, platform_fee, payment_provider, payment_phone, payment_transaction_id, '
       'status, booked_at, travel_date, departure_id, bus_operator, bus_origin, '
-      'bus_destination, bus_departure_time, bus_arrival_time, bus_duration';
+      'bus_destination, bus_departure_time, bus_arrival_time, bus_duration, '
+      'ticket_rev, ticket_payload, ticket_sig, ticket_key_id';
 
   Future<Booking> createBooking({
     required String scheduleId,
@@ -33,7 +35,7 @@ class BookingService {
     final map = result is Map<String, dynamic>
         ? result
         : Map<String, dynamic>.from((result as List).first as Map);
-    final booking = Booking.fromMap(map);
+    final booking = await _ensureTicket(Booking.fromMap(map));
     await _cache.cacheBooking(booking);
     return booking;
   }
@@ -65,7 +67,7 @@ class BookingService {
           .eq('id', id)
           .maybeSingle();
       if (data == null) return null;
-      final booking = Booking.fromMap(data);
+      final booking = await _ensureTicket(Booking.fromMap(data));
       await _cache.cacheBooking(booking);
       return booking;
     } catch (_) {
@@ -144,15 +146,42 @@ class BookingService {
         .toList();
   }
 
-  Future<Booking?> checkInBooking(String bookingId) async {
+  Future<CheckInResult> checkInBooking(
+    String bookingId, {
+    String? busId,
+    String? travelDate,
+  }) async {
     final result = await _sb.rpc('check_in_booking', params: {
       '_booking_id': bookingId,
+      if (busId != null) '_bus_id': busId,
+      if (travelDate != null) '_travel_date': travelDate,
     });
-    if (result == null) return null;
-    final map = result is Map<String, dynamic>
-        ? result
-        : Map<String, dynamic>.from(result as Map);
-    return Booking.fromMap(map);
+    return CheckInResult.fromRpc(result);
+  }
+
+  Future<Booking> _ensureTicket(Booking booking) async {
+    final signable = booking.status == 'Confirmed' || booking.status == 'Checked-in';
+    if (!signable || (booking.ticketSig != null && booking.ticketSig!.isNotEmpty)) {
+      return booking;
+    }
+    try {
+      final response = await _sb.functions.invoke(
+        'sign-ticket',
+        body: {'booking_id': booking.id},
+      );
+      final data = response.data;
+      if (response.status != 200 || data is! Map || data['ticket_payload'] == null) {
+        return booking;
+      }
+      return booking.copyWithTicket(
+        ticketRev: (data['ticket_rev'] as num?)?.toInt() ?? booking.ticketRev,
+        ticketPayload: data['ticket_payload'] as String,
+        ticketSig: data['ticket_sig'] as String,
+        ticketKeyId: data['ticket_key_id'] as String,
+      );
+    } catch (_) {
+      return booking;
+    }
   }
 
   /// Live fee row. Checkout must show this; it is not a client constant.

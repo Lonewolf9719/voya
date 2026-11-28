@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants.dart';
+import '../../core/lusaka_time.dart';
 import '../../core/theme.dart';
 import '../../models/booking.dart';
 import '../../models/fare_breakdown.dart';
@@ -67,6 +68,13 @@ class _OperatorDashboardState extends ConsumerState<OperatorDashboard>
       appBar: AppBar(
         title: const Text('Operator Dashboard'),
         leading: const BackButton(),
+        actions: [
+          IconButton(
+            tooltip: 'Board passengers',
+            onPressed: () => context.push('/operator/scan'),
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabCtrl,
           tabs: const [
@@ -191,8 +199,99 @@ class _OverviewTab extends ConsumerWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 20),
+              VoyaButton(
+                label: 'Board passengers',
+                icon: Icons.qr_code_scanner_rounded,
+                width: double.infinity,
+                onPressed: () => context.push('/operator/scan'),
+              ),
+              if (ref.watch(profileNotifierProvider).valueOrNull?.isOperator == true) ...[
+                const SizedBox(height: 20),
+                const _ConductorInvite(),
+              ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConductorInvite extends ConsumerStatefulWidget {
+  const _ConductorInvite();
+
+  @override
+  ConsumerState<_ConductorInvite> createState() => _ConductorInviteState();
+}
+
+class _ConductorInviteState extends ConsumerState<_ConductorInvite> {
+  final _phone = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _invite() async {
+    final phone = _phone.text.trim();
+    if (phone.isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      final result = await OperatorService().inviteConductor(phone);
+      _phone.clear();
+      if (!mounted) return;
+      final name = (result['full_name'] as String?)?.trim();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            name == null || name.isEmpty
+                ? 'Conductor added'
+                : '$name can now board passengers',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error'), backgroundColor: VoyaTheme.error),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Conductors',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            const Text(
+              'Add a crew phone that already has a Voya account. They scan tickets in this app.',
+              style: TextStyle(fontSize: 12, color: VoyaTheme.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            VoyaTextField(
+              controller: _phone,
+              label: 'Phone number',
+              prefixIcon: Icons.phone_outlined,
+              keyboardType: TextInputType.phone,
+            ),
+            const SizedBox(height: 12),
+            VoyaButton(
+              label: 'Make conductor',
+              loading: _saving,
+              onPressed: _saving ? null : _invite,
+            ),
+          ],
         ),
       ),
     );
@@ -246,9 +345,13 @@ class _SchedulesTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final schedulesAsync = ref.watch(operatorSchedulesProvider);
+    final profile = ref.watch(profileNotifierProvider).valueOrNull;
+    final canManage = profile?.isOperator == true || profile?.isAdmin == true;
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: !canManage
+          ? null
+          : FloatingActionButton.extended(
         onPressed: () => _showAddSchedule(context, ref),
         icon: const Icon(Icons.add),
         label: const Text('Add Schedule'),
@@ -272,8 +375,10 @@ class _SchedulesTab extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
                   itemCount: schedules.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (ctx, i) =>
-                      _ScheduleCard(schedule: schedules[i], ref: ref),
+                  itemBuilder: (ctx, i) => _ScheduleCard(
+                    schedule: schedules[i],
+                    canManage: canManage,
+                  ),
                 ),
               ),
       ),
@@ -291,13 +396,13 @@ class _SchedulesTab extends ConsumerWidget {
   }
 }
 
-class _ScheduleCard extends StatelessWidget {
+class _ScheduleCard extends ConsumerWidget {
   final BusSchedule schedule;
-  final WidgetRef ref;
-  const _ScheduleCard({required this.schedule, required this.ref});
+  final bool canManage;
+  const _ScheduleCard({required this.schedule, required this.canManage});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -313,23 +418,24 @@ class _ScheduleCard extends StatelessWidget {
                         fontWeight: FontWeight.w600, fontSize: 15),
                   ),
                 ),
-                Switch(
-                  value: schedule.isActive,
-                  activeThumbColor: VoyaTheme.primary,
-                  onChanged: (v) async {
-                    try {
-                      await OperatorService()
-                          .toggleScheduleActive(schedule.id, v);
-                      ref.invalidate(operatorSchedulesProvider);
-                    } catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Could not update schedule: $e')),
-                        );
+                if (canManage)
+                  Switch(
+                    value: schedule.isActive,
+                    activeThumbColor: VoyaTheme.primary,
+                    onChanged: (v) async {
+                      try {
+                        await OperatorService()
+                            .toggleScheduleActive(schedule.id, v);
+                        ref.invalidate(operatorSchedulesProvider);
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Could not update schedule: $e')),
+                          );
+                        }
                       }
-                    }
-                  },
-                ),
+                    },
+                  ),
               ],
             ),
             const SizedBox(height: 6),
@@ -354,9 +460,114 @@ class _ScheduleCard extends StatelessWidget {
                         fontWeight: FontWeight.bold, color: VoyaTheme.primary)),
               ],
             ),
+            const SizedBox(height: 8),
+            _DepartureAlerts(schedule: schedule),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DepartureAlerts extends StatefulWidget {
+  final BusSchedule schedule;
+  const _DepartureAlerts({required this.schedule});
+
+  @override
+  State<_DepartureAlerts> createState() => _DepartureAlertsState();
+}
+
+class _DepartureAlertsState extends State<_DepartureAlerts> {
+  String? _notice;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final row = await OperatorService().latestNotice(
+        busId: widget.schedule.id,
+        travelDate: LusakaTime.isoDate(LusakaTime.dateOnly()),
+      );
+      if (!mounted || row == null) return;
+      setState(() => _notice = _label(row));
+    } catch (_) {}
+  }
+
+  String _label(Map<String, dynamic> row) {
+    if (row['kind'] == 'departed') return 'Marked departed today';
+    return 'Delayed ${row['delay_minutes']} min today';
+  }
+
+  Future<void> _send(String kind, [int? minutes]) async {
+    setState(() => _sending = true);
+    try {
+      final result = await OperatorService().notifyDeparture(
+        busId: widget.schedule.id,
+        travelDate: LusakaTime.isoDate(LusakaTime.dateOnly()),
+        kind: kind,
+        delayMinutes: minutes,
+      );
+      final sent = result['push_sent'] ?? 0;
+      final configured = result['push_configured'] == true;
+      if (!mounted) return;
+      setState(() => _notice = kind == 'departed'
+          ? 'Marked departed today'
+          : 'Delayed $minutes min today');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            configured
+                ? 'Push sent to $sent device${sent == 1 ? '' : 's'}.'
+                : 'Notice saved. Push is not configured yet.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error'), backgroundColor: VoyaTheme.error),
+      );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_notice != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              _notice!,
+              style: const TextStyle(fontSize: 12, color: VoyaTheme.textSecondary),
+            ),
+          ),
+        Wrap(
+          spacing: 8,
+          children: [
+            ActionChip(
+              label: const Text('Delay 30'),
+              onPressed: _sending ? null : () => _send('delay', 30),
+            ),
+            ActionChip(
+              label: const Text('Delay 60'),
+              onPressed: _sending ? null : () => _send('delay', 60),
+            ),
+            ActionChip(
+              label: const Text('Departed'),
+              onPressed: _sending ? null : () => _send('departed'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
