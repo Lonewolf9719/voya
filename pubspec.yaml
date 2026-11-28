@@ -47,9 +47,11 @@ dependencies:
   share_plus: ^10.0.3
   url_launcher: ^6.3.0
 
-  # QR code
+  # QR code and offline ticket signatures
   qr_flutter: ^4.1.0
   mobile_scanner: ^5.2.3
+  barcode: ^2.2.8
+  cryptography: ^2.7.0
 
   # PDF / ticket
   pdf: ^3.11.1

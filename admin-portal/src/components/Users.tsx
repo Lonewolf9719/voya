@@ -11,12 +11,18 @@ interface Profile {
   created_at: string | null
 }
 
-const ROLES = ['passenger', 'operator', 'admin']
+const ROLES = ['passenger', 'operator', 'admin', 'conductor']
 
 const ROLE_COLORS: Record<string, string> = {
   admin:     '#EAB308',
   operator:  '#8B5CF6',
   passenger: '#60A5FA',
+  conductor: '#22C55E',
+}
+
+interface OperatorOption {
+  id: string
+  name: string
 }
 
 function RoleBadge({ role }: { role: string | null }) {
@@ -32,23 +38,43 @@ function RoleBadge({ role }: { role: string | null }) {
   )
 }
 
-function UserCard({ user, onRoleChange }: { user: Profile; onRoleChange: (id: string, role: string) => void }) {
+function UserCard({
+  user,
+  operators,
+  onRoleChange,
+}: {
+  user: Profile
+  operators: OperatorOption[]
+  onRoleChange: (id: string, role: string) => void
+}) {
   const [saving, setSaving] = useState(false)
+  const [choosingConductor, setChoosingConductor] = useState(false)
+  const [operatorId, setOperatorId] = useState(operators[0]?.id ?? '')
   const initials = (user.full_name ?? user.email ?? 'U').slice(0, 2).toUpperCase()
 
-  async function handleRole(e: React.ChangeEvent<HTMLSelectElement>) {
-    const newRole = e.target.value
+  async function saveRole(newRole: string, forOperator?: string) {
     setSaving(true)
     const { error } = await supabase.rpc('set_user_role', {
       _user_id: user.user_id,
       _role: newRole,
+      _operator_id: forOperator ?? null,
     })
     setSaving(false)
     if (error) {
       window.alert(error.message)
       return
     }
+    setChoosingConductor(false)
     onRoleChange(user.id, newRole)
+  }
+
+  async function handleRole(e: React.ChangeEvent<HTMLSelectElement>) {
+    const newRole = e.target.value
+    if (newRole === 'conductor') {
+      setChoosingConductor(true)
+      return
+    }
+    await saveRole(newRole)
   }
 
   return (
@@ -75,7 +101,7 @@ function UserCard({ user, onRoleChange }: { user: Profile; onRoleChange: (id: st
       <div className="flex items-center gap-2 flex-shrink-0">
         {saving && <div className="w-3 h-3 rounded-full border-2 border-[#EAB308] border-t-transparent animate-spin" />}
         <select
-          value={user.role ?? 'passenger'}
+          value={choosingConductor ? 'conductor' : (user.role ?? 'passenger')}
           onChange={handleRole}
           disabled={saving}
           className="bg-[#15152A] border border-[#1C1C30] text-white text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-[#EAB308] disabled:opacity-50 cursor-pointer"
@@ -84,6 +110,28 @@ function UserCard({ user, onRoleChange }: { user: Profile; onRoleChange: (id: st
             <option key={r} value={r}>{r}</option>
           ))}
         </select>
+        {choosingConductor && (
+          <>
+            <select
+              value={operatorId}
+              onChange={e => setOperatorId(e.target.value)}
+              className="bg-[#15152A] border border-[#1C1C30] text-white text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-[#EAB308]"
+            >
+              {operators.length === 0 && <option value="">No operators</option>}
+              {operators.map(op => (
+                <option key={op.id} value={op.id}>{op.name}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={saving || !operatorId}
+              onClick={() => saveRole('conductor', operatorId)}
+              className="text-[#22C55E] text-xs font-semibold disabled:opacity-40"
+            >
+              Save
+            </button>
+          </>
+        )}
       </div>
     </div>
   )
@@ -91,6 +139,7 @@ function UserCard({ user, onRoleChange }: { user: Profile; onRoleChange: (id: st
 
 export default function Users() {
   const [users, setUsers] = useState<Profile[]>([])
+  const [operators, setOperators] = useState<OperatorOption[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -106,6 +155,12 @@ export default function Users() {
         .limit(200)
       if (err) throw err
       setUsers(data ?? [])
+      const { data: operatorRows, error: operatorError } = await supabase
+        .from('operators')
+        .select('id, name')
+        .order('name')
+      if (operatorError) throw operatorError
+      setOperators(operatorRows ?? [])
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Failed to load users')
     } finally {
@@ -172,7 +227,7 @@ export default function Users() {
               </div>
             )}
             {filtered.map(u => (
-              <UserCard key={u.id} user={u} onRoleChange={handleRoleChange} />
+              <UserCard key={u.id} user={u} operators={operators} onRoleChange={handleRoleChange} />
             ))}
           </div>
         </>

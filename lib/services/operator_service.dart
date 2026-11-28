@@ -95,6 +95,50 @@ class OperatorService {
     });
   }
 
+  Future<Map<String, dynamic>> inviteConductor(String phone) async {
+    final result = await _sb.rpc('invite_conductor', params: {
+      '_phone': phone,
+    });
+    if (result is Map<String, dynamic>) return result;
+    return Map<String, dynamic>.from(result as Map);
+  }
+
+  Future<Map<String, dynamic>?> latestNotice({
+    required String busId,
+    required String travelDate,
+  }) async {
+    final row = await _sb
+        .from('departure_notices')
+        .select('id, kind, delay_minutes, created_at')
+        .eq('bus_id', busId)
+        .eq('travel_date', travelDate)
+        .order('created_at', ascending: false)
+        .limit(1)
+        .maybeSingle();
+    return row;
+  }
+
+  /// Push only. The server writes the notice and sends FCM HTTP v1.
+  Future<Map<String, dynamic>> notifyDeparture({
+    required String busId,
+    required String travelDate,
+    required String kind,
+    int? delayMinutes,
+  }) async {
+    final response = await _sb.functions.invoke('notify-departure', body: {
+      'bus_id': busId,
+      'travel_date': travelDate,
+      'kind': kind,
+      if (delayMinutes != null) 'delay_minutes': delayMinutes,
+    });
+    final data = response.data;
+    if (response.status != 200 || data is! Map) {
+      final message = data is Map ? data['error']?.toString() : null;
+      throw Exception(message ?? 'Could not send the alert');
+    }
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<List<Map<String, dynamic>>> getStaff(String operatorId) async {
     final rows = await _sb
         .from('profiles')

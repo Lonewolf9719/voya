@@ -15,6 +15,7 @@ class MainShell extends ConsumerWidget {
     final profile = ref.watch(profileNotifierProvider).valueOrNull;
     final isOperator = profile?.isOperator == true;
     final isAdmin = profile?.isAdmin == true;
+    final isConductor = profile?.isConductor == true;
 
     return Scaffold(
       body: navigationShell,
@@ -54,6 +55,17 @@ class MainShell extends ConsumerWidget {
             onPressed: () => context.push('/assistant'),
             child: const Icon(Icons.auto_awesome_rounded),
           ),
+          if (isConductor) ...[
+            const SizedBox(height: 12),
+            FloatingActionButton.small(
+              heroTag: 'voya-scan',
+              backgroundColor: VoyaTheme.accent,
+              foregroundColor: Colors.white,
+              tooltip: 'Scan tickets',
+              onPressed: () => context.push('/operator/scan'),
+              child: const Icon(Icons.qr_code_scanner_rounded),
+            ),
+          ],
           if (isOperator || isAdmin) ...[
             const SizedBox(height: 12),
             FloatingActionButton.small(

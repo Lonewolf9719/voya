@@ -12,3 +12,9 @@ verify_jwt = false
 
 [functions.assistant]
 verify_jwt = true
+
+[functions.sign-ticket]
+verify_jwt = true
+
+[functions.notify-departure]
+verify_jwt = true

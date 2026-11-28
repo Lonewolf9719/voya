@@ -1,3 +1,4 @@
+import '../core/ticket_codec.dart';
 import 'fare_breakdown.dart';
 
 double? _optionalMoney(dynamic value) {
@@ -70,6 +71,10 @@ class Booking {
   final String? destination;
   final String? departureTime;
   final String? arrivalTime;
+  final int ticketRev;
+  final String? ticketPayload;
+  final String? ticketSig;
+  final String? ticketKeyId;
 
   const Booking({
     required this.id,
@@ -98,6 +103,10 @@ class Booking {
     this.destination,
     this.departureTime,
     this.arrivalTime,
+    this.ticketRev = 1,
+    this.ticketPayload,
+    this.ticketSig,
+    this.ticketKeyId,
   });
 
   factory Booking.fromMap(Map<String, dynamic> map) {
@@ -142,6 +151,68 @@ class Booking {
           map['bus_departure_time'] as String?,
       arrivalTime: scheduleData?['arrival_time'] as String? ??
           map['bus_arrival_time'] as String?,
+      ticketRev: (map['ticket_rev'] as num?)?.toInt() ?? 1,
+      ticketPayload: map['ticket_payload'] as String?,
+      ticketSig: map['ticket_sig'] as String?,
+      ticketKeyId: map['ticket_key_id'] as String?,
+    );
+  }
+
+  /// Signed boarding code. Null until the ticket has been signed, and hidden
+  /// once the booking is no longer valid to show.
+  String? get boardingCode {
+    final payload = ticketPayload;
+    final signature = ticketSig;
+    final keyId = ticketKeyId;
+    if (payload == null ||
+        payload.isEmpty ||
+        signature == null ||
+        signature.isEmpty ||
+        keyId == null ||
+        keyId.isEmpty) {
+      return null;
+    }
+    if (status != 'Confirmed' && status != 'Checked-in') return null;
+    return encodeTicketQr(payload, signature, keyId);
+  }
+
+  Booking copyWithTicket({
+    required int ticketRev,
+    required String ticketPayload,
+    required String ticketSig,
+    required String ticketKeyId,
+  }) {
+    return Booking(
+      id: id,
+      userId: userId,
+      busId: busId,
+      operatorId: operatorId,
+      reference: reference,
+      passengers: passengers,
+      seatNumber: seatNumber,
+      busPrice: busPrice,
+      fareSubtotal: fareSubtotal,
+      bookingFee: bookingFee,
+      chargedTotal: chargedTotal,
+      operatorCommission: operatorCommission,
+      operatorPayout: operatorPayout,
+      platformFee: platformFee,
+      paymentProvider: paymentProvider,
+      paymentPhone: paymentPhone,
+      paymentTransactionId: paymentTransactionId,
+      status: status,
+      bookedAt: bookedAt,
+      departureId: departureId,
+      travelDate: travelDate,
+      operatorName: operatorName,
+      origin: origin,
+      destination: destination,
+      departureTime: departureTime,
+      arrivalTime: arrivalTime,
+      ticketRev: ticketRev,
+      ticketPayload: ticketPayload,
+      ticketSig: ticketSig,
+      ticketKeyId: ticketKeyId,
     );
   }
 

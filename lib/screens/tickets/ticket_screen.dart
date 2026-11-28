@@ -1,14 +1,18 @@
+import 'package:barcode/barcode.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/theme.dart';
 import '../../models/booking.dart';
 import '../../models/fare_breakdown.dart';
+import '../../providers/connectivity_provider.dart';
 import '../../widgets/fare_summary.dart';
+import '../../widgets/offline_banner.dart';
 import '../../providers/booking_provider.dart';
 import '../../services/booking_service.dart';
 import '../../widgets/voya_button.dart';
@@ -108,6 +112,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
       final dateStr =
           DateFormat('EEEE, d MMMM yyyy').format(b.travelDate ?? DateTime.now());
 
+      final boardingCode = b.boardingCode;
       doc.addPage(
         pw.Page(
           pageFormat: PdfPageFormat.a4,
@@ -175,6 +180,17 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                     ),
                   ],
                 ),
+                if (boardingCode != null) ...[
+                  pw.SizedBox(height: 16),
+                  pw.Center(
+                    child: pw.BarcodeWidget(
+                      barcode: Barcode.qrCode(),
+                      data: boardingCode,
+                      width: 140,
+                      height: 140,
+                    ),
+                  ),
+                ],
                 pw.SizedBox(height: 24),
                 pw.Divider(color: PdfColors.grey300),
                 pw.SizedBox(height: 20),
@@ -403,9 +419,20 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
       );
     }
     if (_booking == null) {
+      final online = ref.watch(isOnlineProvider);
       return Scaffold(
         appBar: AppBar(title: const Text('Ticket')),
-        body: const Center(child: Text('Booking not found')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              online
+                  ? 'Booking not found'
+                  : 'This ticket isn\'t saved on this phone. Open it once while you have a connection.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
       );
     }
 
@@ -438,6 +465,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            const OfflineBanner(),
             // Status banner
             if (b.status == 'Cancelled')
               Container(
@@ -615,6 +643,27 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                         letterSpacing: 3,
                         color: VoyaTheme.primary),
                   ),
+                  if (b.boardingCode != null) ...[
+                    const SizedBox(height: 16),
+                    QrImageView(
+                      data: b.boardingCode!,
+                      size: 220,
+                      backgroundColor: Colors.white,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Show this code to the conductor. It stays on this phone after you have opened the ticket online.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: VoyaTheme.textSecondary),
+                    ),
+                  ] else if (b.status == 'Confirmed' || b.status == 'Checked-in') ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Boarding code is not on this phone yet. Open this ticket once while you are online.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: VoyaTheme.textSecondary),
+                    ),
+                  ],
                 ],
               ),
             ),
