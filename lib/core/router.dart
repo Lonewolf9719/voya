@@ -22,6 +22,7 @@ import '../screens/operator/operator_dashboard.dart';
 import '../screens/operator/operator_onboarding_screen.dart';
 import '../screens/admin/admin_screen.dart';
 import '../screens/language_picker_screen.dart';
+import 'operator_access.dart';
 import 'router_refresh.dart';
 
 final GlobalKey<NavigatorState> _rootKey = GlobalKey<NavigatorState>();
@@ -45,15 +46,11 @@ GoRouter buildRouter() {
       await routerRefresh.ensureRole();
       final role = routerRefresh.role;
       if (location.startsWith('/admin') && role != 'admin') return '/';
-      // Passengers open /operator/onboarding to register. The dashboard
-      // itself stays limited to operator, conductor, and admin.
-      if (location.startsWith('/operator') &&
-          location != '/operator/onboarding' &&
-          role != 'operator' &&
-          role != 'admin' &&
-          role != 'conductor') {
-        return '/';
-      }
+      final operatorRedirect = redirectForOperatorRoute(
+        role: role,
+        location: location,
+      );
+      if (operatorRedirect != null) return operatorRedirect;
       return null;
     },
     routes: [

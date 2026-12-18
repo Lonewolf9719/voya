@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/operator_access.dart';
 import '../../core/theme.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
@@ -128,8 +129,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             );
           }
 
-          final isOperator =
-              profile.isOperator || profile.operatorId != null;
+          final operatorLink = profileOperatorLink(
+            role: profile.role,
+            linkedToOperator: profile.operatorId != null,
+          );
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
@@ -254,32 +257,42 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               color: VoyaTheme.primary.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Icon(Icons.directions_bus_rounded,
-                                color: VoyaTheme.primary, size: 20),
+                            child: Icon(
+                              operatorLink == ProfileOperatorLink.scanTickets
+                                  ? Icons.qr_code_scanner_rounded
+                                  : Icons.directions_bus_rounded,
+                              color: VoyaTheme.primary,
+                              size: 20,
+                            ),
                           ),
                           title: Text(
-                            isOperator
-                                ? 'Operator Dashboard'
-                                : 'Become an Operator',
+                            switch (operatorLink) {
+                              ProfileOperatorLink.dashboard =>
+                                'Operator Dashboard',
+                              ProfileOperatorLink.scanTickets =>
+                                'Scan tickets',
+                              ProfileOperatorLink.becomeOperator =>
+                                'Become an Operator',
+                            },
                             style:
                                 const TextStyle(fontWeight: FontWeight.w500),
                           ),
                           subtitle: Text(
-                            isOperator
-                                ? 'Manage routes, schedules & bookings'
-                                : 'Register your bus company on Voya',
+                            switch (operatorLink) {
+                              ProfileOperatorLink.dashboard =>
+                                'Manage routes, schedules & bookings',
+                              ProfileOperatorLink.scanTickets =>
+                                'Board passengers on your departure',
+                              ProfileOperatorLink.becomeOperator =>
+                                'Register your bus company on Voya',
+                            },
                             style: const TextStyle(
                                 fontSize: 12,
                                 color: VoyaTheme.textSecondary),
                           ),
                           trailing: const Icon(Icons.chevron_right),
-                          onTap: () {
-                            if (isOperator) {
-                              context.push('/operator');
-                            } else {
-                              context.push('/operator/onboarding');
-                            }
-                          },
+                          onTap: () =>
+                              context.push(profileOperatorPath(operatorLink)),
                         ),
                       ],
                     ),
