@@ -92,14 +92,12 @@ final List<RouteBase> appRoutes = [
   GoRoute(
     path: '/operator',
     builder: (c, s) => const OperatorDashboard(),
-    routes: [
-      GoRoute(
-        path: 'onboarding',
-        builder: (c, s) => const OperatorOnboardingScreen(),
-      ),
-    ],
   ),
   // Top-level so go/refresh/deep link do not stack OperatorDashboard.
+  GoRoute(
+    path: '/operator/onboarding',
+    builder: (c, s) => const OperatorOnboardingScreen(),
+  ),
   GoRoute(
     path: '/operator/scan',
     builder: (c, s) => const ConductorScanScreen(),

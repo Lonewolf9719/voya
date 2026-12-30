@@ -41,6 +41,51 @@ void main() {
       expect(find.text('/operator/scan'), findsNothing);
     },
   );
+
+  testWidgets(
+    'direct /operator/onboarding does not stack the operator dashboard',
+    (tester) async {
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: _stubRoutes(appRoutes),
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      router.go('/operator/onboarding');
+      await tester.pumpAndSettle();
+      expect(find.text('/operator/onboarding'), findsOneWidget);
+      expect(find.text('/operator', skipOffstage: false), findsNothing);
+
+      if (router.canPop()) {
+        router.pop();
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('/operator'), findsNothing);
+
+      router.go('/operator');
+      await tester.pumpAndSettle();
+      expect(find.text('/operator'), findsOneWidget);
+
+      router.push('/operator/onboarding');
+      await tester.pumpAndSettle();
+      expect(find.text('/operator/onboarding'), findsOneWidget);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('/operator'), findsOneWidget);
+      expect(find.text('/operator/onboarding'), findsNothing);
+
+      router.go('/operator/onboarding');
+      await tester.pumpAndSettle();
+      router.go('/operator');
+      await tester.pumpAndSettle();
+      expect(find.text('/operator'), findsOneWidget);
+      expect(find.text('/operator/onboarding'), findsNothing);
+    },
+  );
 }
 
 List<RouteBase> _stubRoutes(List<RouteBase> routes) {

@@ -82,7 +82,15 @@ class _OperatorOnboardingScreenState
     return Scaffold(
       appBar: AppBar(
         title: const Text('Become an Operator'),
-        leading: const BackButton(),
+        leading: BackButton(
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/');
+            }
+          },
+        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
