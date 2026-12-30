@@ -27,6 +27,86 @@ import 'router_refresh.dart';
 
 final GlobalKey<NavigatorState> _rootKey = GlobalKey<NavigatorState>();
 
+/// App route table. Kept separate so tests can exercise the real structure.
+final List<RouteBase> appRoutes = [
+  StatefulShellRoute.indexedStack(
+    builder: (context, state, navigationShell) =>
+        MainShell(navigationShell: navigationShell),
+    branches: [
+      StatefulShellBranch(routes: [
+        GoRoute(path: '/', builder: (c, s) => const SearchScreen()),
+      ]),
+      StatefulShellBranch(routes: [
+        GoRoute(
+            path: '/bookings', builder: (c, s) => const MyBookingsScreen()),
+      ]),
+      StatefulShellBranch(routes: [
+        GoRoute(path: '/profile', builder: (c, s) => const ProfileScreen()),
+      ]),
+    ],
+  ),
+  GoRoute(
+    path: '/language-picker',
+    builder: (c, s) => const LanguagePickerScreen(),
+  ),
+  GoRoute(
+    path: '/auth/login',
+    builder: (c, s) => const LoginScreen(),
+    routes: [
+      GoRoute(path: 'role', builder: (c, s) => const RoleSelectionScreen()),
+      GoRoute(
+        path: 'signup',
+        builder: (c, s) => SignupScreen(
+          role: (s.extra as String?) ?? 'passenger',
+        ),
+      ),
+      GoRoute(path: 'forgot', builder: (c, s) => const ForgotPasswordScreen()),
+    ],
+  ),
+  GoRoute(
+    path: '/reset-password',
+    builder: (c, s) => const ResetPasswordScreen(),
+  ),
+  GoRoute(path: '/results', builder: (c, s) => const ResultsScreen()),
+  GoRoute(path: '/booking', builder: (c, s) => const BookingFlowScreen()),
+  GoRoute(
+    path: '/booking/confirmation',
+    builder: (c, s) => ConfirmationScreen(booking: s.extra as Booking?),
+  ),
+  GoRoute(
+    path: '/payment-pending',
+    builder: (c, s) {
+      final booking = s.extra as Booking?;
+      if (booking == null) return const ConfirmationScreen(booking: null);
+      return PaymentPendingScreen(booking: booking);
+    },
+  ),
+  GoRoute(
+    path: '/ticket/:id',
+    builder: (c, s) => TicketScreen(bookingId: s.pathParameters['id']!),
+  ),
+  GoRoute(
+    path: '/assistant',
+    builder: (c, s) => const AssistantScreen(),
+  ),
+  GoRoute(
+    path: '/operator',
+    builder: (c, s) => const OperatorDashboard(),
+    routes: [
+      GoRoute(
+        path: 'onboarding',
+        builder: (c, s) => const OperatorOnboardingScreen(),
+      ),
+    ],
+  ),
+  // Top-level so go/refresh/deep link do not stack OperatorDashboard.
+  GoRoute(
+    path: '/operator/scan',
+    builder: (c, s) => const ConductorScanScreen(),
+  ),
+  GoRoute(path: '/admin', builder: (c, s) => const AdminScreen()),
+];
+
 GoRouter buildRouter() {
   return GoRouter(
     navigatorKey: _rootKey,
@@ -53,86 +133,7 @@ GoRouter buildRouter() {
       if (operatorRedirect != null) return operatorRedirect;
       return null;
     },
-    routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            MainShell(navigationShell: navigationShell),
-        branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/', builder: (c, s) => const SearchScreen()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-                path: '/bookings',
-                builder: (c, s) => const MyBookingsScreen()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-                path: '/profile', builder: (c, s) => const ProfileScreen()),
-          ]),
-        ],
-      ),
-      GoRoute(
-        path: '/language-picker',
-        builder: (c, s) => const LanguagePickerScreen(),
-      ),
-      GoRoute(
-        path: '/auth/login',
-        builder: (c, s) => const LoginScreen(),
-        routes: [
-          GoRoute(path: 'role', builder: (c, s) => const RoleSelectionScreen()),
-          GoRoute(
-            path: 'signup',
-            builder: (c, s) => SignupScreen(
-              role: (s.extra as String?) ?? 'passenger',
-            ),
-          ),
-          GoRoute(
-              path: 'forgot', builder: (c, s) => const ForgotPasswordScreen()),
-        ],
-      ),
-      GoRoute(
-        path: '/reset-password',
-        builder: (c, s) => const ResetPasswordScreen(),
-      ),
-      GoRoute(path: '/results', builder: (c, s) => const ResultsScreen()),
-      GoRoute(path: '/booking', builder: (c, s) => const BookingFlowScreen()),
-      GoRoute(
-        path: '/booking/confirmation',
-        builder: (c, s) => ConfirmationScreen(booking: s.extra as Booking?),
-      ),
-      GoRoute(
-        path: '/payment-pending',
-        builder: (c, s) {
-          final booking = s.extra as Booking?;
-          if (booking == null) return const ConfirmationScreen(booking: null);
-          return PaymentPendingScreen(booking: booking);
-        },
-      ),
-      GoRoute(
-        path: '/ticket/:id',
-        builder: (c, s) => TicketScreen(bookingId: s.pathParameters['id']!),
-      ),
-      GoRoute(
-        path: '/assistant',
-        builder: (c, s) => const AssistantScreen(),
-      ),
-      GoRoute(
-        path: '/operator',
-        builder: (c, s) => const OperatorDashboard(),
-        routes: [
-          GoRoute(
-            path: 'onboarding',
-            builder: (c, s) => const OperatorOnboardingScreen(),
-          ),
-          GoRoute(
-            path: 'scan',
-            builder: (c, s) => const ConductorScanScreen(),
-          ),
-        ],
-      ),
-      GoRoute(path: '/admin', builder: (c, s) => const AdminScreen()),
-    ],
+    routes: appRoutes,
     errorBuilder: (c, s) => Scaffold(
       body: Center(child: Text('Page not found: ${s.uri}')),
     ),
